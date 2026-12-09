@@ -1,12 +1,17 @@
-# Motto Studio
+<p align="center">
+  <img src="docs/brand/hero.png" alt="Motto Studio — 小説や構想から、AI で縦型ショートドラマを作るブラウザのツールです。" width="100%">
+</p>
 
-小説や構想から、AI で縦型ショートドラマを作るブラウザのツールです。
+<p align="center"><b>小説や構想から、AI で縦型ショートドラマを作るブラウザのツールです。</b></p>
 
-[English](README.en.md) | 日本語
+<p align="center">
+  <a href="https://github.com/Jclaw-AI/motto-studio/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Jclaw-AI/motto-studio/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=0A0D14&color=00D2FF"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-Apache_2.0-2E5BFF?style=for-the-badge&labelColor=0A0D14"></a>
+  <a href="https://apirouter.jp/register?utm_source=github&utm_medium=readme&utm_campaign=motto-studio"><img alt="Powered by APIRouter" src="https://img.shields.io/badge/Powered_by-APIRouter-2E5BFF?style=for-the-badge&labelColor=0A0D14"></a>
+  <a href="https://jclawai.net"><img alt="JClawAI" src="https://img.shields.io/badge/JClawAI-open_source-00D2FF?style=for-the-badge&labelColor=0A0D14"></a>
+</p>
 
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-0A0D14.svg)](LICENSE)
-[![Powered by APIRouter](https://img.shields.io/badge/Powered%20by-APIRouter-2E5BFF.svg)](https://apirouter.jp/register?utm_source=github&utm_medium=readme&utm_campaign=motto-studio)
-[![JClawAI](https://img.shields.io/badge/JClawAI-open%20source-00D2FF.svg?labelColor=0A0D14)](https://jclawai.net)
+<p align="center"><b>日本語</b> · <a href="README.en.md">English</a> · <a href="#クイックスタート">クイックスタート</a> · <a href="https://jclawai.net">jclawai.net</a></p>
 
 ## できること
 
