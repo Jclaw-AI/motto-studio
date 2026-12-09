@@ -13,6 +13,17 @@
 
 <p align="center"><b>日本語</b> · <a href="README.en.md">English</a> · <a href="#クイックスタート">クイックスタート</a> · <a href="https://jclawai.net">jclawai.net</a></p>
 
+## 実際の作品
+
+Motto Studio は、ショートドラマ配信サービス **[motto](https://mottoplay.com/?utm_source=github&utm_medium=readme&utm_campaign=motto-studio)** の制作現場で使っているツールです。ここで作った作品を、motto で配信しています。
+
+- **会員 1 万人以上**、**累計再生 100 万回以上**
+- 恋愛・サスペンス・時代劇・ホラー・青春など、幅広いジャンルの作品を配信
+
+<a href="https://mottoplay.com/?utm_source=github&utm_medium=readme&utm_campaign=motto-studio"><img src="docs/showcase.jpg" alt="motto で配信中の作品（週間ランキング上位）" width="100%"></a>
+
+<p align="center"><a href="https://mottoplay.com/?utm_source=github&utm_medium=readme&utm_campaign=motto-studio"><b>▶ motto で作品を観る — mottoplay.com</b></a></p>
+
 ## できること
 
 - **原作から 1 話ずつ作る**：小説の本文（.txt・.md・青空文庫の .zip）を渡すと、AI が話に分けて脚本を書き、人物と舞台の画像、ビートごとの動画、字幕・BGM・場面転換をつないだ 1 本まで作ります。

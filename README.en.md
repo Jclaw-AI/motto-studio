@@ -13,6 +13,17 @@
 
 <p align="center"><a href="README.md">日本語</a> · <b>English</b> · <a href="#quick-start">Quick start</a> · <a href="https://jclawai.net">jclawai.net</a></p>
 
+## Made with Motto Studio
+
+Motto Studio is the production tool behind **[motto](https://mottoplay.com/?utm_source=github&utm_medium=readme&utm_campaign=motto-studio)**, a Japanese short-drama streaming service. The dramas made with it are streaming on motto today.
+
+- **10,000+ members** and **1,000,000+ total plays**
+- Romance, suspense, period drama, horror, coming-of-age and more
+
+<a href="https://mottoplay.com/?utm_source=github&utm_medium=readme&utm_campaign=motto-studio"><img src="docs/showcase.jpg" alt="Dramas streaming on motto (weekly top ranking)" width="100%"></a>
+
+<p align="center"><a href="https://mottoplay.com/?utm_source=github&utm_medium=readme&utm_campaign=motto-studio"><b>▶ Watch on motto — mottoplay.com</b></a></p>
+
 ## What it does
 
 - **Episode by episode from a source text**: give it a novel (.txt, .md, or an Aozora Bunko .zip). The AI splits it into episodes, writes the script, generates character and location images and a video for each beat, then joins them with subtitles, BGM and transitions.
