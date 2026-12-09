@@ -1,4 +1,4 @@
-Pillow>=10
+Pillow>=13.0.0
 # AI の送り先（OpenAI 互換・Anthropic 互換の API。既定は APIRouter）
 anthropic==2.8.0
 openai==3.49.0
