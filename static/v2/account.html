@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Motto Studio</title>
+<script src="/static/v2/theme.js"></script>
+<link rel="stylesheet" href="/static/v2/theme.css">
+<link rel="stylesheet" href="/static/v2/icons.css">
+<link rel="stylesheet" href="/static/v2/pages.css">
+<link rel="stylesheet" href="/static/v2/shell.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/pwa/icon-192.png">
+<link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
+<meta name="theme-color" content="#0c0c0e">
+<script src="/static/v2/locales.js"></script>
+<script src="/static/v2/pages.js"></script>
+<script src="/static/v2/shell.js"></script>
+</head>
+<body>
+<aside class="side"></aside>
+<main>
+  <div class="pagehead"><h1 id="ph" data-t="acc.title"></h1></div>
+  <div id="root"></div>
+</main>
+<script>
+const {t, esc, api, nf, usd, toast, applyText} = V2;
+applyText();
+const root = document.getElementById('root');
+const USAGE = location.pathname === '/usage';        // 「用量と費用」だけの画面（作品画面の「使用量とコスト」から来る）
+if (USAGE) { const h = document.getElementById('ph'); h.dataset.t = 'nav.usage'; h.textContent = t('nav.usage'); document.title = 'Motto Studio ' + t('nav.usage'); }
+V2Shell.mount({active: USAGE ? 'usage' : 'account'});
+
+function meter(used, lim, fmt) {
+  if (lim == null) return `<div class="stat">${fmt(used)}</div><div class="small muted">${esc(t('common.unlimited'))}</div>`;
+  const pct = lim > 0 ? Math.min(100, used / lim * 100) : 100, lv = pct >= 100 ? ' ng' : pct >= 80 ? ' warn' : '';
+  return `<div class="stat">${esc(t('acc.of', fmt(used), fmt(lim)))}</div>
+    <div class="meter${lv}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><span style="width:${pct}%"></span></div>
+    <div class="small muted">${esc(t('acc.left', fmt(Math.max(0, lim - used))))}</div>`;
+}
+
+async function load() {
+  let d;
+  try { d = await api('/api/account'); }
+  catch (e) { root.innerHTML = `<div class="card small muted">${esc(e.status === 400 ? t('common.no_auth') : (e.message || t('common.load_failed')))}</div>`; return; }
+  const me = d.me, u = d.usage;
+  root.innerHTML = (USAGE ? '' : `
+  <div class="grid2">
+    <form class="card" id="pf">
+      <div class="cardhead"><h2>${esc(t('acc.profile'))}</h2>${me.admin ? `<span class="badge acc">${esc(t('users.admin'))}</span>` : ''}</div>
+      <div class="fields">
+      <div class="field"><label class="f">${esc(t('users.username'))}</label><input value="${esc(me.id)}" readonly class="mono"></div>
+      <div class="field"><label class="f" for="name">${esc(t('users.display_name'))}</label><input id="name" maxlength="60" value="${esc(me.name)}"></div>
+      </div>
+      <div class="msg" id="pf-msg"></div>
+      <div class="row" style="margin-top:18px"><button class="primary">${esc(t('common.save'))}</button></div>
+    </form>
+    <form class="card" id="pw">
+      <div class="cardhead"><h2>${esc(t('acc.password'))}</h2></div>
+      <input type="text" name="username" autocomplete="username" value="${esc(me.id)}" hidden>
+      <div class="fields">
+      <div class="field"><label class="f" for="old">${esc(t('acc.old_pw'))}</label><input id="old" type="password" required autocomplete="current-password"></div>
+      <div class="field"><label class="f" for="new">${esc(t('acc.new_pw'))}</label><input id="new" type="password" minlength="8" required autocomplete="new-password"></div>
+      </div>
+      <div class="msg" id="pw-msg"></div>
+      <div class="row" style="margin-top:18px"><button class="primary">${esc(t('common.save'))}</button></div>
+    </form>
+  </div>`) + `
+  <div class="card">
+    <h2>${esc(t('acc.usage'))} <span class="small muted">${esc(u.month)}</span></h2>
+    ${d.mode === 'mock' ? `<p class="small muted">${esc(t('common.mock'))}</p>` : ''}
+    <div class="grid2">
+      <div><div class="small muted">${esc(t('acc.spend'))}</div>${meter(u.used.usd, u.quota.usd_month, usd)}</div>
+      <div><div class="small muted">${esc(t('acc.gens'))}</div>${meter(u.used.gens, u.quota.gen_month, (n) => nf(n))}</div>
+    </div>
+    ${d.by_task.length ? `<div class="table-wrap" style="margin-top:16px"><table><thead><tr><th>${esc(t('usage.task'))}</th><th class="n">${esc(t('usage.count'))}</th><th class="n">${esc(t('usage.usd'))}</th></tr></thead>
+      <tbody>${d.by_task.map((r) => `<tr><td>${esc(V2.taskName(r.task))}</td><td class="n">${nf(r.count)}</td><td class="n">${usd(r.usd)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="empty">${esc(t('common.empty'))}</p>`}
+  </div>
+  ${USAGE ? '<div class="card" id="daily"></div>' : ''}<div class="card" id="mycost"></div>` + (USAGE ? '' : `
+  <div class="card" id="claude"></div>
+  <div class="card" id="tok"></div>
+  <div class="card">
+    <h2>${esc(t('acc.teams'))}</h2>
+    ${d.teams.length ? `<ul>${d.teams.map((x) => `<li>${esc(x.name)} <span class="small muted">${esc(t('acc.members', x.members))}</span></li>`).join('')}</ul>` : `<p class="small muted">${esc(t('acc.no_teams'))}</p>`}
+  </div>`);
+  if (USAGE) return;
+
+  document.getElementById('pf').onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('pf-msg');
+    try {
+      await api('/api/account', {op: 'profile', name: document.getElementById('name').value});
+      msg.className = 'msg ok'; msg.textContent = t('common.saved');
+    } catch (err) { msg.className = 'msg err'; msg.textContent = err.message; }
+  };
+  document.getElementById('pw').onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('pw-msg');
+    try {
+      await api('/api/account', {op: 'passwd', old: document.getElementById('old').value, new: document.getElementById('new').value});
+      e.target.reset(); msg.className = 'msg ok'; msg.textContent = t('acc.pw_changed');
+    } catch (err) { msg.className = 'msg err'; msg.textContent = err.message; }
+  };
+}
+async function loadDaily() {                         // 用量と費用：最近 12 日の費用（柱。押さえると額と本数）
+  const box = document.getElementById('daily'); if (!box) return;
+  let d; try { d = await api('/api/overview'); } catch (e) { box.remove(); return; }
+  const mx = Math.max(...d.days.map((x) => x.usd), 0.01);
+  box.innerHTML = `<div class="cardhead"><h2>${esc(t('usage.daily'))} <span class="small muted" style="font-weight:400">${esc(t('usage.daily_12'))}</span></h2><span class="small muted">${esc(d.scope === 'all' ? t('ov.scope_all') : '')}</span></div>
+    ${d.days.every((x) => !x.usd) ? `<p class="empty">${esc(t('usage.daily_none'))}</p>` : ''}<div class="dchart" role="img" aria-label="${esc(t('usage.daily'))}">${d.days.map((x) => `<div class="dcol" title="${esc(t('usage.daily_tip', x.d, '$' + nf(x.usd, 2), x.videos))}"><span class="dv">${x.usd ? '$' + nf(x.usd, x.usd < 10 ? 2 : 0) : ''}</span><i style="height:${Math.max(x.usd ? 3 : 0, Math.round(x.usd / mx * 140))}px"></i><span class="dl">${esc(x.d.slice(3))}</span></div>`).join('')}</div>`;
+}
+async function loadCosts() {
+  const box = document.getElementById('mycost'); if (!box) return;
+  let d; try { d = await api('/api/account/costs'); } catch (e) { box.remove(); return; }
+  let cur = 'USD'; try { cur = localStorage.getItem('motto.costCur') || 'USD'; } catch (e) {}
+  const money = (v) => v == null ? '—' : (cur === 'USD' ? '$' + nf(v, v < 10 ? 3 : 2) : cur === 'JPY' ? '¥' + nf(v * d.fx.JPY, 0) : '¥' + nf(v * d.fx.CNY, 2) + ' CNY');
+  const mins = (s) => s ? (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.round(s)}s`) : '—';
+  box.innerHTML = `<div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(t('mycost.title'))}</h2>
+      <select id="mc-cur" aria-label="${esc(t('cost.currency'))}">${['USD', 'CNY', 'JPY'].map((c) => `<option${c === cur ? ' selected' : ''}>${c}</option>`).join('')}</select></div>
+    <p class="small muted">${esc(t('mycost.hint'))}</p>${d.mode === 'mock' ? `<p class="small muted">${esc(t('common.mock'))}</p>` : ''}
+    ${d.projects.length ? `<div class="grid2" style="margin-bottom:12px">
+        <div><div class="small muted">${esc(t('mycost.total'))}</div><div class="stat">${money(d.total_usd)}</div></div>
+        <div><div class="small muted">${esc(t('cost.per_clip'))} / ${esc(t('cost.per_min'))}</div><div class="stat">${money(d.per_clip_usd)} <span class="small muted">/ ${money(d.per_minute_usd)}</span></div></div></div>
+      <div class="table-wrap"><table><thead><tr><th>${esc(t('cost.project'))}</th><th class="n">${esc(t('cost.clips'))}</th><th class="n hide-sm">${esc(t('cost.length'))}</th><th class="n">${esc(t('cost.total'))}</th><th class="n hide-sm">${esc(t('cost.per_min'))}</th></tr></thead><tbody>
+      ${d.projects.map((p, i) => `<tr data-p="${i}" style="cursor:pointer"><td><b>${esc(p.title)}</b> <a class="small" href="/?slug=${encodeURIComponent(p.slug)}">↗</a></td><td class="n">${nf(p.clips)}</td><td class="n hide-sm">${mins(p.seconds)}</td><td class="n"><b>${money(p.total_usd)}</b></td><td class="n hide-sm">${p.seconds ? money(p.total_usd / (p.seconds / 60)) : '—'}</td></tr>`
+        + p.episodes.map((e) => `<tr data-ep="${i}" style="display:none"><td style="padding-left:24px" class="small">${esc(e.n != null ? '#' + e.n + ' ' : '')}${esc(e.title)}</td><td class="n small">${nf(e.clips)}</td><td class="n hide-sm small">${mins(e.seconds)}</td><td class="n small">${money(e.total_usd)}</td><td class="n hide-sm small">${money(e.per_minute_usd)}</td></tr>`).join('')).join('')}
+      </tbody></table></div>` : `<p class="empty">${esc(t('mycost.none'))}</p>`}`;
+  document.getElementById('mc-cur').onchange = (e) => { try { localStorage.setItem('motto.costCur', e.target.value); } catch (x) {} loadCosts(); };
+  box.querySelectorAll('tr[data-p]').forEach((tr) => tr.onclick = (e) => { if (e.target.closest('a')) return; box.querySelectorAll(`tr[data-ep="${tr.dataset.p}"]`).forEach((x) => { x.style.display = x.style.display === 'none' ? '' : 'none'; }); });
+}
+function loadClaude(created) {                      // 外の AI（claude.ai・Claude Code・Codex などの MCP クライアント）からこの作品の道具を使う：トークンを 1 つ作って、貼るものを見せる（トークンは 1 回だけ表示）
+  const box = document.getElementById('claude'); if (!box) return;
+  const url = location.origin + '/mcp', hdr = created ? 'Bearer ' + created : 'Bearer dra_…';
+  const cmd = `claude mcp add --transport http motto-studio ${url} --header "Authorization: ${hdr}"`;
+  const tokv = created || 'dra_…';
+  const codexCmd = `export MOTTO_TOKEN=${tokv}\ncodex mcp add motto-studio --url ${url} --bearer-token-env-var MOTTO_TOKEN`;
+  const copyRow = (label, value, id) => `<div class="field"><label class="f">${esc(label)}</label><div class="cp"><code class="mono" id="${id}">${esc(value)}</code><button type="button" class="icon" data-cp="${id}" title="${esc(t('common.copy'))}" aria-label="${esc(t('common.copy'))}"><i class="ic ic-copy"></i></button></div></div>`;
+  box.innerHTML = `<div class="cardhead"><div><h2>${esc(t('cl.title'))}</h2><p class="small muted" style="margin:4px 0 0">${esc(t('cl.hint'))}</p></div>
+      ${created ? '' : `<button class="primary" id="cl-new"><i class="ic ic-sparkles"></i>${esc(t('cl.create'))}</button>`}</div>
+    ${created ? `<div class="need" style="margin-bottom:14px"><i class="ic ic-triangle-alert"></i><span>${esc(t('cl.once'))}</span></div>` : ''}
+    <div class="fields">
+      ${copyRow(t('cl.url'), url, 'cl-url')}
+      ${copyRow(t('cl.header'), 'Authorization: ' + hdr, 'cl-hdr')}
+    </div>
+    <div class="grid2" style="margin-top:18px">
+      <div class="howto"><b>claude.ai ／ Claude Desktop</b><ol>${['cl.s1', 'cl.s2', 'cl.s3', 'cl.s4'].map((k) => `<li>${esc(t(k, url))}</li>`).join('')}</ol></div>
+      <div class="howto"><b>Claude Code</b><p class="small muted" style="margin:6px 0 8px">${esc(t('cl.code'))}</p><div class="cp"><code class="mono" id="cl-cmd">${esc(cmd)}</code><button type="button" class="icon" data-cp="cl-cmd" title="${esc(t('common.copy'))}" aria-label="${esc(t('common.copy'))}"><i class="ic ic-copy"></i></button></div></div>
+      <div class="howto"><b>Codex</b><p class="small muted" style="margin:6px 0 8px">${esc(t('cl.codex'))}</p><div class="cp" style="align-items:flex-start"><code class="mono" id="cl-codex" style="white-space:pre;padding:6px 0">${esc(codexCmd)}</code><button type="button" class="icon" data-cp="cl-codex" title="${esc(t('common.copy'))}" aria-label="${esc(t('common.copy'))}"><i class="ic ic-copy"></i></button></div></div>
+      <div class="howto"><b>${esc(t('cl.browser_t'))}</b><p class="small muted" style="margin:6px 0 0">${esc(t('cl.browser'))}</p></div>
+    </div>
+    <p class="small muted" style="margin:16px 0 0">${esc(t('cl.try'))}</p>`;
+  box.querySelectorAll('[data-cp]').forEach((b) => b.onclick = async () => { const v = document.getElementById(b.dataset.cp).textContent; try { await navigator.clipboard.writeText(v); toast(t('common.copied')); } catch (e) { prompt('', v); } });
+  const nb = document.getElementById('cl-new');
+  if (nb) nb.onclick = async () => {
+    nb.disabled = true;
+    try { const r = await api('/api/account/tokens', {op: 'create', name: 'Claude', scopes: ['read', 'write'], days: 90}); loadClaude(r.token); loadTokens(); }
+    catch (e) { toast(e.message); nb.disabled = false; }
+  };
+}
+async function loadTokens(created) {
+  const box = document.getElementById('tok'); if (!box) return;
+  let d; try { d = await api('/api/account/tokens'); } catch (e) { box.remove(); return; }
+  const fmt = (x) => x ? esc(x.replace('T', ' ').slice(0, 16)) : '—';
+  const mcpUrl = location.origin + '/mcp';
+  box.innerHTML = `<h2>${esc(t('tok.title'))}</h2><p class="small muted">${esc(t('tok.hint'))} <a href="/api/v1/openapi.json" target="_blank" rel="noopener">${esc(t('tok.docs'))}</a></p>
+    ${created ? `<div class="card" style="background:var(--accent-bg);box-shadow:none"><p class="small"><b>${esc(t('tok.created'))}</b></p><div class="row"><code class="mono" id="newtok" style="word-break:break-all">${esc(created)}</code><button class="sm" id="copytok">${esc(t('common.copy'))}</button></div></div>` : ''}
+    <form id="tokf" class="form">
+      <div class="field"><label class="f" for="tn">${esc(t('tok.name'))}</label><input id="tn" maxlength="60" required placeholder="${esc(t('tok.name_ph'))}"></div>
+      <div class="field wide"><span class="f" style="font-size:var(--fs-sub);color:var(--muted);font-weight:500">${esc(t('tok.scopes'))}</span><div class="chips" role="group" aria-label="${esc(t('tok.scopes'))}">${d.scopes.map((s) => `<label title="${esc(t('tok.scope.' + s))}"><input type="checkbox" name="sc" value="${s}"${s === 'read' ? ' checked' : ''}>${esc(t('tok.sname.' + s))}</label>`).join('')}</div></div>
+      <div class="field"><label class="f" for="td">${esc(t('tok.days'))}</label><input id="td" type="number" min="0" max="730" value="90"></div>
+      <div class="actions"><button class="primary" style="width:100%">${esc(t('tok.create'))}</button></div>
+    </form>
+    <p class="hint" style="margin:10px 0 18px">${d.scopes.map((s) => esc(t('tok.scope.' + s))).join(' · ')}</p>
+    ${d.tokens.length ? `<div class="table-wrap"><table><thead><tr><th>${esc(t('users.name'))}</th><th>${esc(t('tok.scopes'))}</th><th class="hide-sm">${esc(t('tok.last_used'))}</th><th>${esc(t('inv.expires'))}</th><th></th></tr></thead><tbody>
+      ${d.tokens.map((x) => `<tr><td><b>${esc(x.name)}</b><div class="mono muted">${esc(x.prefix)}…</div></td><td>${x.scopes.map((s) => `<span class="badge">${esc(t('tok.sname.' + s))}</span>`).join(' ')}</td><td class="hide-sm small">${fmt(x.last_used_at)}</td>
+        <td class="small">${x.revoked ? `<span class="badge">${esc(t('tok.revoked'))}</span>` : x.expired ? `<span class="badge ng">${esc(t('inv.expired'))}</span>` : (x.expires_at ? fmt(x.expires_at) : esc(t('common.none')))}</td>
+        <td>${x.revoked ? '' : `<button class="sm danger" data-rev="${esc(x.id)}" data-name="${esc(x.name)}">${esc(t('tok.revoke'))}</button>`}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    <details style="margin-top:12px"><summary class="small">${esc(t('tok.mcp'))}</summary><p class="small muted">${esc(t('tok.mcp_hint', mcpUrl))}</p>
+      <pre class="mono" style="white-space:pre-wrap">${esc(JSON.stringify({mcpServers: {'motto-studio': {command: 'python', args: ['-m', 'motto_studio', 'mcp', '--url', location.origin], env: {MOTTO_TOKEN: 'dra_...'}}}}, null, 2))}</pre></details>`;
+  const cp = document.getElementById('copytok');
+  if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(created); toast(t('common.copied')); } catch (e) {} };
+  document.getElementById('tokf').onsubmit = async (e) => {
+    e.preventDefault();
+    const scopes = [...box.querySelectorAll('input[name=sc]:checked')].map((x) => x.value);
+    try { const r = await api('/api/account/tokens', {op: 'create', name: document.getElementById('tn').value, scopes, days: document.getElementById('td').value === '' ? 90 : +document.getElementById('td').value}); loadTokens(r.token); }
+    catch (err) { toast(err.message); }
+  };
+  box.querySelectorAll('[data-rev]').forEach((b) => b.onclick = async () => { if (!confirm(t('tok.confirm_revoke', b.dataset.name))) return; try { await api('/api/account/tokens', {op: 'revoke', id: b.dataset.rev}); } catch (e) { toast(e.message); } loadTokens(); });
+}
+load().then(() => { loadClaude(); loadDaily(); loadCosts(); loadTokens(); });
+</script>
+</body>
+</html>

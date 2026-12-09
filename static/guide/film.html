@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Film Studio の手引き</title>
+<style>
+  :root {
+    --bg:#f2f2f7; --panel:#ffffff; --panel2:#ececf0; --line:#e5e5ea; --fg:#000000; --fg2:#3a3a3c; --muted:#636366;
+    --accent:#0a66e8; --accent-bg:rgba(10,102,232,.08); --accent2:#574cdc; --accent2-bg:rgba(97,85,245,.10);
+    --ok:#007b2d; --ok-bg:rgba(52,199,89,.10); --warn:#b14b00; --warn-bg:rgba(255,141,40,.10); --mark:#ff3b30;
+    --fs-cap:12px; --fs-sub:13px; --fs-body:15px; --fs-t3:17px; --fs-t2:20px; --fs-t1:26px;
+    --radius:12px; --radius-s:8px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg:#000000; --panel:#1c1c1e; --panel2:#2c2c2e; --line:#2c2c2e; --fg:#ffffff; --fg2:#dcdce4; --muted:#98989f;
+      --accent:#4c8dff; --accent-bg:rgba(76,141,255,.14); --accent2:#8d99ff; --accent2-bg:rgba(109,124,255,.14);
+      --ok:#30d158; --ok-bg:rgba(48,209,88,.14); --warn:#ff9230; --warn-bg:rgba(255,146,48,.14);
+    }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:var(--fs-body)/1.75 -apple-system, "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", sans-serif; }
+  .wrap { display:grid; grid-template-columns:240px minmax(0, 1fr); max-width:1180px; margin:0 auto; gap:28px; padding:24px 16px 80px; }
+  nav { position:sticky; top:16px; align-self:start; font-size:var(--fs-sub); }
+  nav a { display:block; color:var(--fg2); text-decoration:none; padding:5px 10px; border-radius:6px; }
+  nav a:hover { background:var(--panel2); }
+  nav .back { color:var(--accent); margin-bottom:10px; }
+  main { min-width:0; }
+  h1 { font-size:var(--fs-t1); margin:0 0 6px; }
+  .lead { color:var(--fg2); margin:0 0 24px; }
+  section { background:var(--panel); border-radius:var(--radius); padding:22px 26px; margin-bottom:18px; }
+  h2 { font-size:var(--fs-t2); margin:0 0 12px; display:flex; align-items:center; gap:10px; }
+  h2 .no { display:inline-flex; width:30px; height:30px; border-radius:50%; background:var(--accent); color:#fff; font-size:var(--fs-sub); align-items:center; justify-content:center; flex:none; }
+  h3 { font-size:var(--fs-t3); margin:20px 0 6px; }
+  figure { margin:14px 0; }
+  figure img { display:block; max-width:100%; border-radius:var(--radius-s); border:1px solid var(--line); }
+  figcaption { font-size:var(--fs-sub); color:var(--muted); margin-top:6px; }
+  ol.marks { list-style:none; padding:0; margin:8px 0 14px; display:grid; gap:6px; counter-reset:mk; }
+  ol.marks li { position:relative; padding-left:32px; counter-increment:mk; }
+  ol.marks li::before { content:counter(mk); position:absolute; left:0; top:3px; width:22px; height:22px; border-radius:50%; background:var(--mark); color:#fff; font-size:var(--fs-cap); font-weight:700; display:flex; align-items:center; justify-content:center; }
+  ol.steps { padding-left:1.4em; } ol.steps li { margin:4px 0; }
+  .say { background:var(--accent2-bg); border-left:3px solid var(--accent2); border-radius:6px; padding:8px 12px; margin:8px 0; }
+  .say::before { content:"アシストへの例："; display:block; font-size:var(--fs-cap); color:var(--accent2); font-weight:700; }
+  .tip { background:var(--ok-bg); border-radius:6px; padding:8px 12px; margin:10px 0; }
+  .tip::before { content:"コツ"; font-size:var(--fs-cap); color:var(--ok); font-weight:700; display:block; }
+  .warn { background:var(--warn-bg); border-radius:6px; padding:8px 12px; margin:10px 0; }
+  .warn::before { content:"注意"; font-size:var(--fs-cap); color:var(--warn); font-weight:700; display:block; }
+  table { border-collapse:collapse; width:100%; font-size:var(--fs-sub); margin:10px 0; }
+  th, td { border-bottom:1px solid var(--line); padding:7px 8px; text-align:left; vertical-align:top; }
+  th { background:var(--panel2); font-weight:600; }
+  kbd { background:var(--panel2); border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:0 6px; font-size:var(--fs-cap); }
+  .flow { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:8px 0; font-size:var(--fs-sub); }
+  .flow span { background:var(--accent-bg); color:var(--accent); border-radius:999px; padding:3px 12px; }
+  .flow b { color:var(--muted); font-weight:400; }
+  @media (max-width: 760px) {
+    .wrap { grid-template-columns:1fr; padding:16px; gap:12px; }
+    nav { position:static; display:flex; flex-wrap:wrap; gap:2px; }
+    section { padding:16px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav>
+  <a class="back" href="/">Motto Studio に戻る</a>
+  <a href="#about">0. Film Studio とは</a>
+  <a href="#screen">1. 画面の見方</a>
+  <a href="#start">2. 作品を作る</a>
+  <a href="#story">3. 話を決める</a>
+  <a href="#style">4. スタイル（見た目）</a>
+  <a href="#cast">5. 人物・舞台・小道具</a>
+  <a href="#scene">6. シーン札と生成の欄</a>
+  <a href="#blocking">7. 立ち位置を決める</a>
+  <a href="#board">8. 絵コンテで確かめる</a>
+  <a href="#video">9. 動画を作って直す</a>
+  <a href="#timeline">10. Timeline で仕上げる</a>
+  <a href="#tips">11. 思い通りにするコツ</a>
+  <a href="#trouble">12. 困ったとき</a>
+  <a href="#keys">13. キー操作・言葉</a>
+</nav>
+<main>
+<h1>Film Studio の手引き</h1>
+<p class="lead">この手引きのとおりに上から進めれば、構想から 1 本の動画の書き出しまでできます。分からない言葉は最後の「言葉」の表を見てください。</p>
+
+<section id="about">
+  <h2><span class="no">0</span>Film Studio とは</h2>
+  <p>1 枚の大きな作業面（<b>キャンバス</b>）の上に、人物・舞台・シーン・動画などの<b>札</b>（カード）を並べ、線でつないで作る作り方です。右の <b>AI アシスト</b>と話しながら、1 段ずつ決めていきます。今までのタブで進める作り方（<b>Drama Studio</b>）もそのまま使えます。</p>
+  <div class="flow"><span>話</span><b>→</b><span>スタイル</span><b>→</b><span>人物・舞台・小道具</span><b>→</b><span>シーン札</span><b>→</b><span>（立ち位置・絵コンテ）</span><b>→</b><span>動画</span><b>→</b><span>Timeline で仕上げ</span><b>→</b><span>書き出し</span></div>
+  <h3>始める前に知っておくこと</h3>
+  <table>
+    <tr><th>項目</th><th>内容</th></tr>
+    <tr><td>動画を作る機械</td><td>管理者が設定した動画生成 API のモデル（既定の接続先は APIRouter）から選びます。使えるモデル・1 本の長さ・料金は接続先によって変わります</td></tr>
+    <tr><td>画像を作る機械</td><td>人物・舞台の画像、キャンバスの画像の札、絵コンテに使います。1 枚 1 分ほど</td></tr>
+    <tr><td>アシスト</td><td>話・人物・脚本・生成プロンプト（動画の指示書）を書いてくれます。勝手には進めず、案を文で見せてから「OK」を待ちます</td></tr>
+    <tr><td>保存</td><td>操作はすべて自動で保存されます。保存ボタンはありません</td></tr>
+  </table>
+</section>
+
+<section id="screen">
+  <h2><span class="no">1</span>画面の見方</h2>
+  <figure><a href="/guide/film_02_screen.png" target="_blank" rel="noopener" title="押すと大きく開きます"><img src="/guide/film_02_screen.png" alt="Film Studio の画面全体" loading="lazy"></a><figcaption>Film Studio の画面全体（キャンバス）</figcaption></figure>
+  <ol class="marks">
+    <li><b>キャンバス／Timeline</b>：作る画面と、つないで仕上げる画面を切り替えます。</li>
+    <li><b>札を足す道具</b>（上から）：選ぶ・ファイルを上げる・AI 画像・テキスト・手描き・3D Builder・AI 動画（アシストに頼む）・音・素材の一覧へ。</li>
+    <li><b>下の帯</b>：整列（札を種類ごとに並べ直す）・全体・－＋（拡大縮小）・ミニマップ・由来（選んだ札の線を目立たせる）・吸い付き・素材の一覧・キー（操作の一覧）。</li>
+    <li><b>AI アシスト</b>：ここで話して進めます。上の「AI アシスト」ボタンで開け閉めできます。</li>
+  </ol>
+  <h3>キャンバスの動かし方</h3>
+  <ul>
+    <li>何もない所をドラッグ：画面を動かす　／　マウスのホイール：拡大・縮小　／　<kbd>Shift</kbd>＋<kbd>1</kbd>：全体を表示</li>
+    <li>札をドラッグ：札を動かす　／　札を押す：選ぶ（下に道具や生成の欄が出る）　／　何もない所を押す：選ぶのをやめる</li>
+    <li>札の下の点から、別の札の上の点へドラッグ：<b>線でつなぐ</b>（つないだ札が「参照」＝お手本になります）</li>
+  </ul>
+</section>
+
+<section id="start">
+  <h2><span class="no">2</span>作品を作る</h2>
+  <figure><a href="/guide/film_01_start.png" target="_blank" rel="noopener" title="押すと大きく開きます"><img src="/guide/film_01_start.png" alt="トップページ" loading="lazy"></a><figcaption>トップページ</figcaption></figure>
+  <ol class="marks">
+    <li><b>Film Studio</b> を押します。</li>
+    <li>画面の向きを選びます（横 16:9＝映画・YouTube 向き／縦 9:16＝スマホのショート向き）。</li>
+    <li>作りたい話を書きます。<b>誰が・どこで・何が起きて・どう終わるか</b>と、長さの目安を書くとうまくいきます。</li>
+    <li><b>作り始める</b> を押すと作品ができ、キャンバスが開いて、アシストが話の下書きを作り始めます。</li>
+  </ol>
+  <div class="say">夜の車の販売店。作業着の老人を見た目で追い返そうとした若い店員が、思いがけない事実を知る。人を見た目で決めつけない話。2 分ほど</div>
+  <div class="tip">脚本や小説がすでにあるときは「脚本 / 小説をアップロード」で .txt を取り込めます。</div>
+</section>
+
+<section id="story">
+  <h2><span class="no">3</span>話を決める（アシストとの進め方）</h2>
+  <figure><a href="/guide/film_03_agent.png" target="_blank" rel="noopener" title="押すと大きく開きます"><img src="/guide/film_03_agent.png" alt="アシストの最初の答え" loading="lazy"></a><figcaption>作り始めると、アシストがまず「話の方向の下書き」を見せます（実際の答え）</figcaption></figure>
+  <ol class="marks">
+    <li><b>思考完了</b>：アシストが作品を読んだり書いたりした作業は、ここにたたまれます。押すと中身が見えます。</li>
+    <li><b>話の方向</b>：誰の・何の話で、どこが核心か。</li>
+    <li><b>話の全体</b>：始まり・中盤・終わりの流れ。このあとに<b>リズムとムード</b>（全体のリズム・強調する瞬間・ムードとトーン・カメラの意図）と<b>長さと画面</b>（何本のビートに分けるか・画面の比率・音は効果音だけで BGM は Timeline で入れる）が続きます。</li>
+  </ol>
+  <p>最後に「OK なら次はスタイル札を作ります」と書かれます。よければ「OK」と送ります。直したいときは入力欄に書いて送ります（<kbd>Ctrl</kbd>＋<kbd>Enter</kbd> でも送れます）。</p>
+  <figure><a href="/guide/film_03b_cards.png" target="_blank" rel="noopener" title="押すと大きく開きます"><img src="/guide/film_03b_cards.png" alt="札のカード" loading="lazy"></a><figcaption>OK すると、作った物がカードで見え、キャンバスにも同じ札が出ます</figcaption></figure>
+  <ol class="marks">
+    <li><b>思考完了</b>：書き込みの作業はたたまれます。</li>
+    <li><b>札のカード</b>：作った人物・舞台・小道具・スタイルが 1 枚ずつ出ます。右上の印は「キャンバスに出ています」。画像がまだの札には <b>画像を作る</b>（かかる費用つき）が出ます。2 枚以上あるときは、会話の下の帯の <b>すべて作る</b> でまとめて作れます。できた画像はカードとキャンバスの札に出ます。</li>
+    <li><b>まとめと次の選択肢</b>：段の最後に、作った物の表・確かめてほしいこと・番号つきの次の選択肢が出ます。番号だけ（「1」）で返しても進みます。</li>
+  </ol>
+  <p>アシストは <b>話 → スタイル → 人物・舞台・小道具 → シーン</b> の順に、1 段ずつ案を見せます。「OK」と返すと書き込み、キャンバスに札ができます。</p>
+  <div class="say">OK。次へ</div>
+  <div class="say">結末を変えたい。最後は店員が自分から頭を下げる形にして</div>
+  <div class="say">もっと静かな話にしたい。セリフを減らして、表情で見せて</div>
+  <div class="tip">入力欄で <kbd>@</kbd> を打つと人物・舞台・札の一覧が出て、選ぶと名前が入ります（「@genda の服を…」）。<kbd>/</kbd> を打つとスキル（カメラの決まり・表情を足す など）を選べます。</div>
+</section>
+
+<section id="style">
+  <h2><span class="no">4</span>スタイル（全体の見た目）を決める</h2>
+  <p>アシストがスタイル（画風・光・色・質感）の案を出し、OK で<b>スタイル札</b>に入ります。作品のすべての画像と動画に効きます。</p>
+  <h3>見本の画像で見た目を固める</h3>
+  <figure><a href="/guide/film_04_image.png" target="_blank" rel="noopener" title="押すと大きく開きます"><img src="/guide/film_04_image.png" alt="画像の札と生成の欄" loading="lazy"></a><figcaption>画像の札を選んだところ</figcaption></figure>
+  <ol class="marks">
+    <li><b>画像の道具</b>：画像を作る（この画像をお手本に新しい札）・動画を作る・指示で直す・顔の質感を整える・その他（色を取り出す・照明を変える・画像から生成プロンプト・<b>スタイルの見本にする</b>）・保存。</li>
+    <li><b>参照</b>：この札につないだ札（人物・舞台など）。「＋」で足せます。</li>
+    <li><b>画風・カメラ・色・照明</b>：カードから選びます（6 章）。</li>
+    <li><b>作りたい画像の説明</b>：日本語で書けます。<code>@人物のid</code> で人物を指せます。</li>
+    <li><b>比率・枚数・生成</b>：押すと 1 分ほどでできます。</li>
+  </ol>
+  <ol class="steps">
+    <li>左の道具の「AI 画像」で画像の札を足し、人物や舞台の札から線でつなぎます。</li>
+    <li>見せたい 1 場面を書いて「生成」。気に入るまで作り直せます（版が増え、上の v1・v2 で切り替え）。</li>
+    <li>気に入った画像の「その他 → スタイルの見本にする」。4 枚まで見本にできます。</li>
+    <li>色を合わせたいときは「その他 → 色を取り出す」→「スタイルに使う」。</li>
+  </ol>
+</section>
+
+<section id="cast">
+  <h2><span class="no">5</span>人物・舞台・小道具</h2>
+  <figure><a href="/guide/film_05_character.png" target="_blank" rel="noopener" title="押すと大きく開きます"><img src="/guide/film_05_character.png" alt="人物の札" loading="lazy"></a><figcaption>人物の札</figcaption></figure>
+  <ol class="marks">
+    <li><b>直す</b>：名前・説明・外見（服装違いなど）を直します。</li>
+    <li><b>人物シート</b>：顔のアップと、正面・横・後ろの全身。動画はこの顔と服で作られます。画像が無いときは札の「画像を作る」。よそのツール（ChatGPT・Gemini など）で作るときは、札の<b>プロンプトをコピー</b>で生成プロンプト全文をコピーして貼り、できた画像を<b>画像を取り込む</b>で入れます（取り込んだ画像が札の代表になります）。同じ人の別の服・髪型（<b>外見</b>。例 @rin:noears）は、人物の札の下の「外見」の欄に並び、同じ 3 つのボタンで画像を用意します。外見の画像が無いと、その外見が出るビートの動画は作れません。人物が小道具を身につけた姿（例：凛が仮面をかぶった姿）は、画像の札に人物の札と小道具の札をつないで「生成」し、できた画像を「その他 → 素材・外見の画像にする」で外見に入れます。画像を作るモデルは生成の欄で選べます（料金は接続先の API の単価によります）。</li>
+    <li><b>声の見本</b>：2〜30 秒の、その人だけの声の録音を付けると、動画の声がそろいやすくなります。</li>
+  </ol>
+  <div class="tip">顔や服が気に入らないときは、画像を作り直して良いものを代表に選んでから、シーンの動画を作ってください。後から人物を変えると、作った動画とずれます。</div>
+  <div class="tip">動画の札の「音を分ける」で取り出した声を、音の札の「声の見本にする」で人物に付けることもできます。</div>
+</section>
+
+<section id="scene">
+  <h2><span class="no">6</span>シーン札と生成の欄</h2>
+  <p>シーン札 1 枚が、動画 1 本ぶん（1 回の生成）です。アシストがシーン表 → 脚本 → 生成プロンプトの順に書きます。</p>
+  <div class="say">このまま進める（シーン札へ）</div>
+  <p>アシストは 1 ビートずつ<b>シーンのカード</b>（番号・秒・全体の何秒目か・シーン見出し・情景と動きとセリフ・効果音・画の方向）を会話に出し、キャンバスにシーン札を並べます。最後に「絵コンテで確かめるか、動画の生成に進むか」を聞きます。</p>
+  <ol class="marks">
+    <li><b>生成プロンプト</b>：動画に送る指示書。<code>[0-5s · …]</code> が 1 カット（カメラの切り替え）、色の付いた名前は参照する人物・舞台です。</li>
+    <li><b>絵コンテ・動画を生成</b>：絵コンテは 8 章、動画は 9 章。</li>
+    <li><b>参照</b>：動画に渡すお手本の画像（人物シート・舞台など。3D の配置や画像をつなぐとここに増えます）。</li>
+    <li><b>演出</b>：画風・カメラ・色・照明・カメラの動きを選ぶと、生成プロンプトの最後に足されます。</li>
+    <li><b>モデル・費用・生成</b>：使う機械と秒数と費用。<b>動画を生成</b> で順番待ちに入ります。</li>
+  </ol>
+  <h3>演出の選び方</h3>
+  <figure><a href="/guide/film_07_picker.png" target="_blank" rel="noopener" title="押すと大きく開きます"><img src="/guide/film_07_picker.png" alt="照明の選択" loading="lazy"></a><figcaption>チップを押すとカードの一覧が出ます</figcaption></figure>
+  <ol class="marks">
+    <li>カードを押して選びます。もう一度チップを押すと閉じます。</li>
+    <li>選んだものはチップに出て、シーン札の下にも印が付きます。</li>
+  </ol>
+  <table>
+    <tr><th>よく効く</th><th>効きが弱い</th></tr>
+    <tr><td>カメラの動き（ゆっくり寄る・横移動・回り込み など）、照明（窓の光・逆光・ろうそく など）、色（ティール＆オレンジ・白黒 など）、画風</td><td>カメラ本体・レンズの銘柄の指定（雰囲気づくり程度）</td></tr>
+  </table>
+  <div class="warn">生成プロンプトに「カメラは固定」と書いてあるのに「ゆっくり寄る」を選ぶなど、食い違うと思った通りになりません。迷ったらアシストに「ビート 3 の演出を整えて」と頼んでください。</div>
+  <div class="tip">生成プロンプトを細かく直したいときは、シーン札の「直す」で動画制作の画面が開きます。</div>
+</section>
+
+<section id="blocking">
+  <h2><span class="no">7</span>立ち位置を決める（3D Builder・手描き）</h2>
+  <p>「誰がどこに立って、カメラはどこから撮るか」を絵で決めて、動画に守らせます。</p>
+  <figure><a href="/guide/film_08_3d.png" target="_blank" rel="noopener" title="押すと大きく開きます"><img src="/guide/film_08_3d.png" alt="3D Builder" loading="lazy"></a><figcaption>3D Builder（左の道具の 3D Builder で札を足し、「3D Builder を開く」）</figcaption></figure>
+  <ol class="marks">
+    <li><b>人形を足す</b>：人物の名前つきの人形が出ます。箱（机・家具）と椅子も置けます。</li>
+    <li><b>ポーズ</b>：選んだ人形を、立つ・座る・歩く・指さす・腕を組む・ひざをつく・横たわる に。</li>
+    <li><b>動かす／回す</b>：選んだ物を矢印で動かす・回す。</li>
+    <li><b>視点</b>：ドラッグで回り込み、右ドラッグで平行移動、ホイールで寄る。<b>今見えている角度がそのままカメラ</b>になります。上の「画角」で広角・望遠。</li>
+    <li><b>撮って保存</b>：画が札に入ります。</li>
+  </ol>
+  <ol class="steps">
+    <li>保存した 3D の札から、シーン札へ線でつなぎます。</li>
+    <li>シーン札に「配置の参照」と印が付き、その動画は人形の立ち位置・ポーズ・カメラの角度に沿って作られます（顔や服は人物シートから）。</li>
+  </ol>
+  <div class="tip">手描き（左の道具）でも同じことができます。描いた絵をシーン札につなぐだけです。</div>
+</section>
+
+<section id="board">
+  <h2><span class="no">8</span>絵コンテで確かめる（任意）</h2>
+  <figure><a href="/guide/film_10_storyboard.png" target="_blank" rel="noopener" title="押すと大きく開きます"><img src="/guide/film_10_storyboard.png" alt="絵コンテの札" loading="lazy"></a><figcaption>シーン札の「絵コンテ」を押すとできる札</figcaption></figure>
+  <ol class="marks">
+    <li>カットごとのコマを 1 枚にまとめた絵です。動画を作る前に、構図と流れが合っているかを安く確かめられます。押すと大きく開きます。</li>
+  </ol>
+  <div class="tip">気になる所があれば、アシストに「ビート 2 の絵コンテを見て、2 カット目をもっと寄りにして」のように頼みます。</div>
+</section>
+
+<section id="video">
+  <h2><span class="no">9</span>動画を作って直す</h2>
+  <ol class="steps">
+    <li>シーン札の <b>動画を生成</b> を押すと、順番待ちに入ります。できると、その下に<b>動画の札</b>が出ます（1 本 数分ほど。混んでいるとさらに待ちます）。</li>
+    <li>まとめて作りたいときは、アシストに「ビート 1〜4 を作りたい」と頼むと、<b>生成の計画</b>のカード（本数・合計の秒・費用）が出ます。よければカードの<b>この内容で生成する</b>を押します。</li>
+    <li>全部を自動で作るときは、シーン札の「直す」で動画制作の画面を開き、上の「…」→「ビートを一括生成」（動画の無いビートを順に作り、アシストが確認して作り直します）。</li>
+  </ol>
+  <figure><a href="/guide/film_09_video.png" target="_blank" rel="noopener" title="押すと大きく開きます"><img src="/guide/film_09_video.png" alt="動画の札" loading="lazy"></a><figcaption>動画の札を選んだところ</figcaption></figure>
+  <ol class="marks">
+    <li><b>版の切り替え</b>：作り直すたびに v1・v2… と増えます。使う版を押して選びます（Timeline と書き出しに使われます）。</li>
+    <li><b>Timeline へドラッグ</b>：ここを Timeline のトラックへドラッグして置けます（札ごとドラッグしても置けます）。</li>
+    <li><b>動画の道具</b>：コマを切り出す（今のコマを画像の札に）・一部を直す（一部のカットだけ作り直す）・音を分ける・保存・会話に入れる・Timeline に足す。</li>
+  </ol>
+  <h3>うまくいかなかったときの直し方</h3>
+  <table>
+    <tr><th>症状</th><th>直し方</th></tr>
+    <tr><td>全体的にイメージと違う</td><td>アシストに「ビート 3 の動画を見て、○○を直して作り直して」（「会話に入れる」で札を指せます）</td></tr>
+    <tr><td>一部のカットだけおかしい</td><td>動画の道具の「一部を直す」で、そのカットだけ作り直す</td></tr>
+    <tr><td>立ち位置が毎回ばらばら</td><td>3D Builder か手描きで配置を作り、シーン札につなぐ（7 章）</td></tr>
+    <tr><td>人物の顔が変わる</td><td>人物シートを良いものに作り直し、そのシーンの参照に人物が入っているか確かめる</td></tr>
+    <tr><td>声がそろわない</td><td>人物に声の見本を付ける（5 章）</td></tr>
+  </table>
+</section>
+
+<section id="timeline">
+  <h2><span class="no">10</span>Timeline で仕上げて書き出す</h2>
+  <p>上の <b>Timeline</b> を押すと、キャンバスの横に編集の画面が出ます。</p>
+  <figure><a href="/guide/film_11_timeline.png" target="_blank" rel="noopener" title="押すと大きく開きます"><img src="/guide/film_11_timeline.png" alt="Timeline" loading="lazy"></a><figcaption>Timeline</figcaption></figure>
+  <ol class="marks">
+    <li><b>並べ方</b>：標準（キャンバス｜Timeline）・入れ替え・縦長の制作（左／右）。</li>
+    <li><b>書き出し済み・書き出し</b>：書き出しで 1 本の mp4 にします。できたものは「書き出し済み」から保存します。</li>
+    <li><b>プレビュー</b>：再生ボタンか <kbd>Space</kbd>。右下で画面の比率（16:9・9:16・1:1）。</li>
+    <li><b>道具</b>：はさみ＝再生位置で 2 つに分ける・消音・保存・外す｜磁石（主のトラックを隙間なく詰める）・吸い付き｜全体・拡大のつまみ。</li>
+    <li><b>映像 2（重ね）</b>：ここに置いた札は、その時間だけ映像 1 の上に映ります（差し込みのカット・画像）。</li>
+    <li><b>映像 1（主）</b>：本編を順に並べます。</li>
+    <li><b>音</b>：BGM・効果音・声などの音の札。</li>
+  </ol>
+  <h3>手順</h3>
+  <ol class="steps">
+    <li>キャンバスの動画の札（や画像・音の札）を、下のトラックへ<b>ドラッグして落とします</b>。札はキャンバスの元の場所に戻ります。</li>
+    <li>順番を変える：トラックの中の札をドラッグ。映像 1 と 2 の間も移れます。</li>
+    <li>長さを切る：札の<b>左右の端</b>をドラッグ。</li>
+    <li>途中で分ける：上の目盛りを押して再生位置を決め、札を選んで<b>はさみ</b>（<kbd>Ctrl</kbd>＋<kbd>B</kbd>）。いらない方を選んで <kbd>Delete</kbd>。</li>
+    <li>音：音の札を音のトラックへ。札の消音、トラックの左の「隠す・消音・S（この音だけ聞く）」で聞き比べ。</li>
+    <li>最初から再生して確かめ、<b>書き出し</b>。数分で「書き出し済み」に出ます。</li>
+  </ol>
+  <div class="tip">間違えたら <kbd>Ctrl</kbd>＋<kbd>Z</kbd> で戻せます。</div>
+</section>
+
+<section id="tips">
+  <h2><span class="no">11</span>思い通りにするコツ</h2>
+  <h3>アシストへの伝え方</h3>
+  <ul>
+    <li><b>何を・どこを・どう変えるか</b>を 1 つずつ。「全体的に良くして」より「ビート 4 で、山田が振り返るまでの間を 1 秒長く」。</li>
+    <li>札は「会話に入れる」（吹き出しのボタン）で指すと、取り違えません。</li>
+    <li>気持ちや雰囲気は、<b>見える形</b>で言う：「悲しそうに」より「目を伏せて、手を止める」。</li>
+  </ul>
+  <h3>動画がきれいにできる脚本</h3>
+  <ul>
+    <li>1 本（シーン札 1 枚）は短く：モデルごとの最長秒数を超えないように。1 カットに出来事 1 つ・セリフ 1 人 1 文。</li>
+    <li>映る人は 1〜2 人が安定します。大人数・手元の細かい作業（包む・折る など）は崩れやすいので避けるか、胸から上で見せる。</li>
+    <li>画面に文字（看板・スマホの文・字幕）を出さない。情報はセリフと画で。</li>
+    <li>同じ場所・同じ服は同じ人物・舞台の札を使い回す（顔・部屋がそろいます）。</li>
+  </ul>
+  <h3>費用と時間の目安</h3>
+  <table>
+    <tr><th>もの</th><th>目安</th></tr>
+    <tr><td>動画（シーン札 1 枚）</td><td>1 本 数分ほど。料金は接続先の API の単価によります（下書き 480p・本番 720p）</td></tr>
+    <tr><td>画像（人物・画像の札・絵コンテ）</td><td>1 枚 約 1 分</td></tr>
+    <tr><td>Timeline の書き出し</td><td>1 分の動画で数分</td></tr>
+  </table>
+</section>
+
+<section id="trouble">
+  <h2><span class="no">12</span>困ったとき</h2>
+  <table>
+    <tr><th>こんなとき</th><th>こうする</th></tr>
+    <tr><td>札が見つからない・散らかった</td><td>下の帯の「整列」→「全体」。名前で探すなら「素材の一覧」</td></tr>
+    <tr><td>生成の欄で下の帯が見えない</td><td>札を選んでいる間は下の帯が隠れます。何もない所を押すと戻ります</td></tr>
+    <tr><td>「作っています」のまま進まない</td><td>画像は 1〜2 分、動画は順番待ちで時間がかかります。20 分たっても変わらなければ、もう一度押せます</td></tr>
+    <tr><td>線を間違えてつないだ</td><td>線を押して選び <kbd>Delete</kbd>。<kbd>Ctrl</kbd>＋<kbd>Z</kbd> でも戻せます</td></tr>
+    <tr><td>人物・シーンの札が消せない</td><td>中身（人物・ビート）はアシストか Drama Studio の画面（上のタブ）で消します。キャンバスで消せるのはテキスト・画像・音・手描き・3D の札です</td></tr>
+    <tr><td>Timeline の書き出しが押せない</td><td>映像のトラックに札が 1 つも無いときは押せません</td></tr>
+    <tr><td>アシストが動かない</td><td>右上の状態の表示を確かめ、「新しい会話」を試してください。直らなければ「報告」から知らせてください</td></tr>
+  </table>
+</section>
+
+<section id="keys">
+  <h2><span class="no">13</span>キー操作・言葉</h2>
+  <table>
+    <tr><th>キー</th><th>はたらき</th></tr>
+    <tr><td><kbd>Shift</kbd>＋<kbd>1</kbd></td><td>キャンバスの全体を表示</td></tr>
+    <tr><td><kbd>Shift</kbd>＋<kbd>2</kbd></td><td>選んだ札へ寄る</td></tr>
+    <tr><td><kbd>Delete</kbd></td><td>選んだ札・線（Timeline では選んだクリップ）を消す</td></tr>
+    <tr><td><kbd>Ctrl</kbd>＋<kbd>Z</kbd>／<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>Z</kbd></td><td>元に戻す／やり直し（最後に触った方：キャンバスか Timeline）</td></tr>
+    <tr><td><kbd>Ctrl</kbd>＋<kbd>D</kbd></td><td>選んだ札の写し</td></tr>
+    <tr><td><kbd>Space</kbd>・<kbd>←</kbd><kbd>→</kbd>・<kbd>Ctrl</kbd>＋<kbd>B</kbd></td><td>Timeline：再生／一時停止・1 コマ移動・分ける</td></tr>
+  </table>
+  <table>
+    <tr><th>言葉</th><th>意味</th></tr>
+    <tr><td>札</td><td>キャンバスの上のカード</td></tr>
+    <tr><td>参照</td><td>動画や画像を作るときに渡すお手本の画像。線でつないだ札が参照になる</td></tr>
+    <tr><td>シーン札（ビート）</td><td>動画 1 本ぶん。中のカメラの切り替えを「カット」と呼ぶ</td></tr>
+    <tr><td>生成プロンプト</td><td>動画・画像を作る機械に送る指示書（アシストが書く）</td></tr>
+    <tr><td>版</td><td>同じ札で作り直した結果。v1・v2… と並び、使う 1 つを選ぶ</td></tr>
+    <tr><td>人物シート</td><td>人物の顔のアップと、正面・横・後ろの全身を 1 枚にした画像</td></tr>
+    <tr><td>絵コンテ</td><td>カットのコマを並べた 1 枚の絵。動画の前の確認用</td></tr>
+    <tr><td>磁石</td><td>Timeline の映像 1 を隙間なく詰める設定</td></tr>
+  </table>
+</section>
+</main>
+</div>
+</body>
+</html>

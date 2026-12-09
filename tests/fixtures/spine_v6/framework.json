@@ -1,0 +1,252 @@
+{
+ "spec": 1,
+ "name": "SpineFixture",
+ "tool": "GPT-6.2 Sol",
+ "version": "6.0",
+ "date": "2026-11-19",
+ "engine": "h3",
+ "engines": [
+  "h3",
+  "kling"
+ ],
+ "source": "試験用の固定のフレームワーク",
+ "steps": [
+  {
+   "id": "A",
+   "name": "設計",
+   "scope": "series",
+   "output": "episodes",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "原作",
+     "from": "novel"
+    }
+   ],
+   "model": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "S",
+   "name": "場面の骨組み",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "設計",
+     "from": "A"
+    },
+    {
+     "label": "原作",
+     "from": "novel_ep"
+    }
+   ],
+   "model": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "K",
+   "name": "骨組みへの意見",
+   "route": "judge",
+   "inputs": [
+    {
+     "label": "骨組み",
+     "from": "S"
+    }
+   ],
+   "model": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "B",
+   "name": "脚本",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "骨組み",
+     "from": "S"
+    },
+    {
+     "label": "骨組みへの意見",
+     "from": "K"
+    },
+    {
+     "label": "設計",
+     "from": "A"
+    },
+    {
+     "label": "原作",
+     "from": "novel_ep"
+    }
+   ],
+   "model": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "C",
+   "name": "視聴者役の意見",
+   "route": "judge",
+   "inputs": [
+    {
+     "label": "脚本",
+     "from": "B"
+    }
+   ],
+   "model": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "R",
+   "name": "直し",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "脚本",
+     "from": "B"
+    },
+    {
+     "label": "意見",
+     "from": "C"
+    },
+    {
+     "label": "骨組み",
+     "from": "S"
+    },
+    {
+     "label": "設計",
+     "from": "A"
+    },
+    {
+     "label": "原作",
+     "from": "novel_ep"
+    }
+   ],
+   "model": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "X",
+   "name": "人物・舞台・小道具の表",
+   "output": "assets",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "脚本",
+     "from": "R"
+    },
+    {
+     "label": "設計",
+     "from": "A"
+    },
+    {
+     "label": "今ある素材",
+     "from": "assets"
+    }
+   ],
+   "model": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "V1",
+   "name": "ビート表",
+   "output": "beats",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "脚本",
+     "from": "R"
+    },
+    {
+     "label": "設計",
+     "from": "A"
+    }
+   ],
+   "variants": [
+    "kling"
+   ],
+   "model": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "FILL",
+   "name": "セリフの演技の欄",
+   "output": "acting",
+   "route": "assist.script",
+   "inputs": [],
+   "model": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "V2",
+   "name": "生成プロンプト",
+   "output": "prompts",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "ビート表",
+     "from": "V1"
+    }
+   ],
+   "variants": [
+    "kling"
+   ],
+   "model": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "Q",
+   "name": "審査",
+   "scope": "version",
+   "output": "review",
+   "stage": "video",
+   "route": "assist.review",
+   "model": {
+    "provider": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium"
+   },
+   "inputs": []
+  },
+  {
+   "id": "QF",
+   "name": "プロンプトの点検",
+   "scope": "version",
+   "output": "prompt_fix",
+   "stage": "video",
+   "route": "assist.script",
+   "inputs": [],
+   "variants": [
+    "kling"
+   ]
+  }
+ ]
+}

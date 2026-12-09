@@ -1,0 +1,338 @@
+{
+ "spec": 1,
+ "name": "DramaSkills",
+ "tool": "GPT-6.2 Sol･medium",
+ "version": "1.6",
+ "date": "2026-11-28",
+ "engine": "h3",
+ "engines": [
+  "h3",
+  "seedance"
+ ],
+ "source": "zenstory-ai/drama-skills v0.13.0（https://github.com/zenstory-ai/drama-skills）の 12 のスキルを元に、日本語に訳して Motto Studio の受け口の形に合わせた。元のライセンス：\nMIT License\n\nCopyright (c) 2026 drama-skills contributors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+ "note": "最後に人の審査を入れた（drama-skills の「試写」と「作り直し」の分け方を人がする）。自動の作り直しは 2 回まで、作り直しを勧める崩れは人に回す",
+ "previous": "drama-skills_v1.5",
+ "changes": [
+  "本体の値（limits：ビートの秒・1 話の長さ・話す速さ・カットの秒・話者の上限・やり直しの回数）を変えた",
+  "審査の項目（review）を変えた",
+  "段 media_review の依頼文を変えた"
+ ],
+ "steps": [
+  {
+   "id": "analyze",
+   "name": "原作の分析",
+   "scope": "series",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "原作",
+     "from": "novel"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "develop",
+   "name": "企画・各話の表",
+   "scope": "series",
+   "output": "episodes",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "原作の分析",
+     "from": "analyze"
+    },
+    {
+     "label": "原作",
+     "from": "novel"
+    }
+   ],
+   "bgm": true,
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "write",
+   "name": "脚本",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "企画",
+     "from": "develop"
+    },
+    {
+     "label": "原作の分析",
+     "from": "analyze"
+    },
+    {
+     "label": "この話の原作",
+     "from": "novel_ep"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "script_review",
+   "name": "脚本の点検",
+   "route": "judge",
+   "inputs": [
+    {
+     "label": "企画",
+     "from": "develop"
+    },
+    {
+     "label": "この話の原作",
+     "from": "novel_ep"
+    },
+    {
+     "label": "脚本",
+     "from": "write"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "rewrite",
+   "name": "脚本の直し",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "企画",
+     "from": "develop"
+    },
+    {
+     "label": "脚本",
+     "from": "write"
+    },
+    {
+     "label": "脚本の点検",
+     "from": "script_review"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "visual",
+   "name": "見た目と声の設定",
+   "output": "assets",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "脚本",
+     "from": "rewrite"
+    },
+    {
+     "label": "企画",
+     "from": "develop"
+    },
+    {
+     "label": "今ある素材",
+     "from": "assets"
+    }
+   ],
+   "fix": true,
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "storyboard",
+   "name": "絵コンテ",
+   "output": "beats",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "脚本",
+     "from": "rewrite"
+    },
+    {
+     "label": "見た目と声の設定",
+     "from": "visual"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "acting",
+   "name": "セリフの読みと演じ方",
+   "output": "acting",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "脚本",
+     "from": "rewrite"
+    },
+    {
+     "label": "見た目と声の設定",
+     "from": "visual"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "motion",
+   "name": "動画の文",
+   "output": "prompts",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "絵コンテ",
+     "from": "storyboard"
+    },
+    {
+     "label": "見た目と声の設定",
+     "from": "visual"
+    }
+   ],
+   "variants": [
+    "seedance"
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "edit",
+   "name": "編集の指示",
+   "output": "edit",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "脚本",
+     "from": "rewrite"
+    },
+    {
+     "label": "絵コンテ",
+     "from": "storyboard"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "media_review",
+   "name": "できた動画の点検",
+   "scope": "version",
+   "output": "review",
+   "route": "assist.review",
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "motion_fix",
+   "name": "動画の文の書き直し",
+   "scope": "version",
+   "output": "prompt_fix",
+   "route": "assist.script",
+   "variants": [
+    "seedance"
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  }
+ ],
+ "edit": {
+  "transitions": [
+   "dip",
+   "black",
+   "dissolve"
+  ]
+ },
+ "chat": {
+  "model": {
+   "provider": "openai",
+   "model": "gpt-6.2-sol",
+   "effort": "medium"
+  },
+  "base": "ops"
+ },
+ "image": {
+  "style_card": true,
+  "style_text": false
+ },
+ "no_default": true,
+ "limits": {
+  "beat_seconds": {
+   "h3": [
+    4,
+    15
+   ],
+   "seedance": [
+    4,
+    30
+   ]
+  },
+  "max_speakers": 10,
+  "retry_max": 2
+ },
+ "render": {
+  "house_rules": false,
+  "people_count": false,
+  "style_text": false
+ },
+ "review": {
+  "keys": {
+   "must_regen": {
+    "name": "必ず作り直す",
+    "action": "retry"
+   },
+   "suggest_regen": {
+    "name": "作り直しを勧める",
+    "action": "human"
+   },
+   "trim": {
+    "name": "切れば使える",
+    "action": "trim"
+   },
+   "post_fix": {
+    "name": "後で直せる",
+    "action": "note"
+   },
+   "keep": {
+    "name": "そのまま使う",
+    "action": "note"
+   }
+  },
+  "human": true
+ }
+}

@@ -1,0 +1,41 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # GitHub-hosted runners only.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install ffmpeg and Japanese fonts
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk fonts-noto-cjk-extra
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt pytest pyflakes
+      - name: pyflakes
+        run: python -m pyflakes motto_studio tools tests
+      - name: Tests (offline, mock mode)
+        run: python -m pytest -q
+      - name: Server smoke test
+        run: |
+          python -m motto_studio --help
+          python -c "import motto_studio.server"

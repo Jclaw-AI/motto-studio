@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Motto Studio</title>
+<script src="/static/v2/theme.js"></script>
+<link rel="stylesheet" href="/static/v2/theme.css">
+<link rel="stylesheet" href="/static/v2/icons.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/pwa/icon-192.png">
+<link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
+<meta name="theme-color" content="#0c0c0e">
+<link rel="stylesheet" href="/static/v2/pages.css">
+<link rel="stylesheet" href="/static/v2/shell.css">
+<script src="/static/v2/locales.js"></script>
+<script src="/static/v2/pages.js"></script>
+<script src="/static/v2/shell.js"></script>
+</head>
+<body>
+<aside class="side">
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="users"><i class="ic ic-users"></i><span data-t="admin.tab.users"></span></button>
+    <button role="tab" data-tab="invites"><i class="ic ic-key-round"></i><span data-t="admin.tab.invites"></span></button>
+    <button role="tab" data-tab="usage"><i class="ic ic-chart"></i><span data-t="admin.tab.usage"></span></button>
+    <button role="tab" data-tab="infra"><i class="ic ic-server"></i><span data-t="admin.tab.infra"></span></button>
+    <button role="tab" data-tab="assign"><i class="ic ic-sliders"></i><span data-t="admin.tab.assign"></span></button>
+    <button role="tab" data-tab="fw"><i class="ic ic-layers"></i><span data-t="admin.tab.fw"></span></button>
+    <button role="tab" data-tab="settings"><i class="ic ic-sliders"></i><span data-t="admin.tab.settings"></span></button>
+  </nav>
+</aside>
+<main>
+  <div class="pagehead"><h1 id="page-title" data-t="admin.title"></h1></div>
+  <div id="noauth" class="card small muted" style="display:none" data-t="common.no_auth"></div>
+  <section id="pane"></section>
+</main>
+
+<dialog id="dlg"><form method="dialog" id="dlg-form"></form></dialog>
+
+<script>
+const pstate = (st) => st ? ` <span class="badge ${st === 'archived' ? '' : 'ng'}" style="margin-left:4px">${esc(t('pst.' + st))}</span>` : '';   // 作品の状態の印
+const {t, esc, api, nf, usd, toast, applyText} = V2;
+const sv = (s) => s;   // サーバーが返した文（エラー・名前）。画面は日本語だけなので、そのまま出す
+applyText(); V2Shell.mount({active: 'admin'});
+const pane = document.getElementById('pane');
+let ME = null, MOCK = false;
+
+function mockNote(mode) { return mode === 'mock' ? `<p class="small muted">${esc(t('common.mock'))}</p>` : ''; }
+function quotaText(q, used, fmt) { return q == null ? `${fmt(used)} <span class="muted">/ ${esc(t('common.unlimited'))}</span>` : `${fmt(used)} <span class="muted">/ ${fmt(q)}</span>`; }
+
+// ---- dialog --------------------------------------------------------
+function openDialog(title, fieldsHtml, onSubmit, opts = {}) {
+  const dlg = document.getElementById('dlg'), f = document.getElementById('dlg-form');
+  f.innerHTML = `<div class="dlg-head"><h2>${esc(title)}</h2><button type="button" class="icon" id="dlg-x" aria-label="${esc(t('common.cancel'))}"><i class="ic ic-x"></i></button></div>
+    <div class="dlg-body"><div class="fields" id="dlg-fields">${fieldsHtml}</div><div class="msg err" id="dlg-err"></div></div>
+    <div class="dlg-foot">${opts.danger ? `<button type="button" class="danger ghost" id="dlg-danger">${esc(opts.danger)}</button>` : ''}<span class="sp"></span>
+      <button type="button" id="dlg-cancel">${esc(t('common.cancel'))}</button><button class="primary" id="dlg-ok" value="ok">${esc(opts.ok || t('common.save'))}</button></div>`;
+  groupFields(document.getElementById('dlg-fields'));
+  const close = () => dlg.close();
+  document.getElementById('dlg-x').onclick = close; document.getElementById('dlg-cancel').onclick = close;
+  if (opts.danger) document.getElementById('dlg-danger').onclick = async () => {
+    try { if (await opts.onDanger()) close(); } catch (err) { document.getElementById('dlg-err').textContent = err.message; } };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const ok = document.getElementById('dlg-ok'); ok.disabled = true;
+    try { await onSubmit(new FormData(f)); close(); }
+    catch (err) { document.getElementById('dlg-err').textContent = err.message; ok.disabled = false; }
+  };
+  dlg.showModal();
+  const first = f.querySelector('.dlg-body input:not([readonly]):not([type=hidden]),.dlg-body select,.dlg-body textarea'); if (first) first.focus();
+}
+function groupFields(box) {                       // 「ラベル → 入力 → 説明」を 1 つの .field に包む（どのダイアログも同じ間隔・同じ幅になる）
+  let cur = null;
+  [...box.childNodes].forEach((n) => {
+    if (n.nodeType === 3 && !n.textContent.trim()) { n.remove(); return; }
+    if (n.nodeType === 1 && n.matches('label.f')) { cur = document.createElement('div'); cur.className = 'field'; box.insertBefore(cur, n); cur.appendChild(n); return; }
+    if (n.nodeType === 1 && (n.matches('label.check, .picks, .need, .standalone') || n.tagName === 'P' && !cur)) { cur = null; return; }
+    if (cur) cur.appendChild(n);
+  });
+}
+
+// ---- users ---------------------------------------------------------
+const initials = (n) => String(n || '?').trim().slice(0, 1).toUpperCase();
+function useCell(used, lim, fmt) {                    // 今月の使用：数字と、上限があれば細い棒
+  if (lim == null) return `<div class="use"><span class="t">${fmt(used)} <span class="muted">/ ${esc(t('common.unlimited'))}</span></span></div>`;
+  const pct = lim > 0 ? Math.min(100, used / lim * 100) : 100;
+  return `<div class="use"><span class="t">${fmt(used)} <span class="muted">/ ${fmt(lim)}</span></span><div class="meter${pct >= 100 ? ' ng' : pct >= 80 ? ' warn' : ''}"><span style="width:${pct}%"></span></div></div>`;
+}
+let USERS_Q = '';
+async function showUsers() {
+  const d = await api('/api/admin/users');
+  let ORGS = []; try { ORGS = (await api('/api/teams')).teams; } catch (e) {}
+  const match = (u) => !USERS_Q || [u.id, u.name].some((x) => String(x || '').toLowerCase().includes(USERS_Q));
+  const list = d.users.filter(match);
+  const rows = list.map((u) => {
+    const q = u.quota, m = u.month;
+    return `<tr>
+      <td><div class="who"><span class="av" aria-hidden="true">${esc(initials(u.name || u.id))}</span><div class="nm"><b>${esc(u.name || u.id)}${u.id === ME?.id ? `<span class="badge acc">${esc(t('users.you'))}</span>` : ''}</b><span>@${esc(u.id)}</span></div></div></td>
+      <td style="width:190px"><select data-org="${esc(u.id)}" aria-label="${esc(t('users.org'))}"><option value="">${esc(t('users.no_org'))}</option>${ORGS.map((o) => `<option value="${esc(o.id)}"${o.id === u.org ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</select></td>
+      <td>${u.admin ? `<span class="badge acc">${esc(t('users.admin'))}</span>` : `<span class="badge">${esc(t('users.member'))}</span>`}</td>
+      <td><span class="state"><span class="dot ${u.disabled ? 'ng' : 'ok'}"></span>${esc(t(u.disabled ? 'users.disabled' : 'users.active'))}</span></td>
+      <td class="hide-sm">${useCell(m.usd, q.usd_month, usd)}</td>
+      <td class="hide-sm">${useCell(m.gens, q.gen_month, (n) => nf(n))}</td>
+      <td class="acts"><div class="row">
+        <button class="icon" data-act="quota" data-id="${esc(u.id)}" title="${esc(t('users.quota'))}" aria-label="${esc(t('users.quota'))}"><i class="ic ic-coin"></i></button>
+        <button class="icon" data-act="edit" data-id="${esc(u.id)}" title="${esc(t('users.edit'))}" aria-label="${esc(t('users.edit'))}"><i class="ic ic-pencil"></i></button>
+        ${u.id === ME?.id ? '<span style="width:32px"></span>' : `<button class="icon${u.disabled ? '' : ' danger'}" data-act="disable" data-id="${esc(u.id)}" title="${esc(t(u.disabled ? 'users.enable' : 'users.disable'))}" aria-label="${esc(t(u.disabled ? 'users.enable' : 'users.disable'))}"><i class="ic ic-${u.disabled ? 'refresh-cw' : 'lock'}"></i></button>`}
+      </div></td></tr>`;
+  }).join('');
+  pane.innerHTML = `<div class="toolbar">
+      <label class="search"><i class="ic ic-users"></i><input id="u-q" type="search" placeholder="${esc(t('users.search'))}" value="${esc(USERS_Q)}" aria-label="${esc(t('users.search'))}"></label>
+      <span class="small muted">${esc(t('users.count', d.users.length))} · ${esc(d.month)}${d.mode === 'mock' ? ' · ' + esc(t('common.mock')) : ''}</span>
+      <span class="sp"></span><button class="primary" id="add"><i class="ic ic-plus"></i>${esc(t('users.add'))}</button></div>
+    <div class="card" style="padding-top:12px;padding-bottom:12px"><div class="table-wrap"><table><thead><tr><th>${esc(t('users.user'))}</th><th>${esc(t('users.org'))}</th><th>${esc(t('users.role'))}</th><th>${esc(t('users.status'))}</th>
+    <th class="hide-sm">${esc(t('users.month_usd'))}</th><th class="hide-sm">${esc(t('users.month_gens'))}</th><th class="acts"></th></tr></thead><tbody>${rows || `<tr><td colspan="7" class="empty">${esc(t('common.empty'))}</td></tr>`}</tbody></table></div></div>`;
+  const byId = Object.fromEntries(d.users.map((u) => [u.id, u]));
+  const qEl = document.getElementById('u-q');
+  qEl.oninput = () => { USERS_Q = qEl.value.trim().toLowerCase(); const pos = qEl.selectionStart; showUsers().then(() => { const n = document.getElementById('u-q'); n.focus(); n.setSelectionRange(pos, pos); }); };
+  document.getElementById('add').onclick = () => openDialog(t('users.add'), `
+      <label class="f">${esc(t('users.username'))}</label><input name="id" required minlength="2" maxlength="32" pattern="[A-Za-z][A-Za-z0-9_]*" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="hint">${esc(t('su.id_hint'))}</div>
+      <label class="f">${esc(t('users.password'))}</label><input name="password" type="password" minlength="8" required autocomplete="new-password">
+      <label class="f">${esc(t('users.display_name'))}</label><input name="name" maxlength="60" placeholder="${esc(t('users.display_name_ph'))}">
+      <label class="check"><input type="checkbox" class="sw" name="admin"><span>${esc(t('users.is_admin'))}</span></label>`,
+    async (fd) => { await api('/api/users', {op: 'add', id: String(fd.get('id') || '').trim().toLowerCase(), name: fd.get('name'), password: fd.get('password'), admin: fd.get('admin') === 'on'}); toast(t('common.saved')); showUsers(); });
+  pane.querySelectorAll('button[data-act]').forEach((b) => b.onclick = () => userAction(b.dataset.act, byId[b.dataset.id]));
+  pane.querySelectorAll('[data-org]').forEach((el) => el.onchange = async () => { try { await api('/api/admin/users', {op: 'org', id: el.dataset.org, org: el.value}); toast(t('common.saved')); } catch (e) { toast(e.message); showUsers(); } });
+  showAllTokens();
+}
+async function showAllTokens() {
+  let d; try { d = await api('/api/admin/tokens'); } catch (e) { return; }
+  if ((location.hash.slice(1) || 'users') !== 'users') return;        // 読み込み中に別のタブへ移った
+  const live = d.tokens.filter((x) => !x.revoked);
+  if (!live.length) return;
+  const card = document.createElement('div'); card.className = 'card';
+  card.innerHTML = `<h2>${esc(t('tok.title'))}</h2><div class="table-wrap"><table><thead><tr><th>${esc(t('tok.owner'))}</th><th>${esc(t('users.name'))}</th><th>${esc(t('tok.scopes'))}</th><th class="hide-sm">${esc(t('tok.last_used'))}</th><th></th></tr></thead><tbody>
+    ${live.map((x) => `<tr><td>${esc(d.names[x.user] || x.user)}</td><td><b>${esc(sv(x.name))}</b><div class="mono muted">${esc(x.prefix)}…</div></td><td>${x.scopes.map((s) => `<span class="badge">${esc(s)}</span>`).join(' ')}${x.expired ? ` <span class="badge ng">${esc(t('inv.expired'))}</span>` : ''}</td>
+      <td class="hide-sm small">${esc((x.last_used_at || '—').replace('T', ' ').slice(0, 16))}</td><td><button class="sm danger" data-trev="${esc(x.id)}" data-name="${esc(x.name)}">${esc(t('tok.revoke'))}</button></td></tr>`).join('')}</tbody></table></div>`;
+  pane.appendChild(card);
+  card.querySelectorAll('[data-trev]').forEach((b) => b.onclick = async () => { if (!confirm(t('tok.confirm_revoke', b.dataset.name))) return; await api('/api/admin/tokens', {op: 'revoke', id: b.dataset.trev}); showUsers(); });
+}
+
+function userAction(act, u) {
+  if (act === 'quota') {
+    const q = u.quota, v = (x) => (q.custom && x !== undefined ? (x == null ? -1 : x) : '');
+    return openDialog(`${t('users.quota')} — ${u.name}`, `
+      <label class="f">${esc(t('users.quota_usd'))}</label><input name="usd" type="number" step="0.01" min="-1" value="${esc(v(q.usd_month))}" placeholder="${esc(t('common.default'))}">
+      <label class="f">${esc(t('users.quota_gen'))}</label><input name="gen" type="number" step="1" min="-1" value="${esc(v(q.gen_month))}" placeholder="${esc(t('common.default'))}"><div class="hint">${esc(t('users.quota_hint'))}</div>`,
+      async (fd) => { await api('/api/users', {op: 'quota', id: u.id, usd_month: fd.get('usd'), gen_month: fd.get('gen')}); toast(t('common.saved')); showUsers(); });
+  }
+  if (act === 'edit') {
+    return openDialog(t('users.edit'), `
+      <label class="f">${esc(t('users.username'))}</label><input value="${esc(u.id)}" readonly class="mono">
+      <label class="f">${esc(t('users.display_name'))}</label><input name="name" maxlength="60" value="${esc(u.name)}">
+      <label class="f">${esc(t('users.reset_pw'))}</label><input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="${esc(t('users.new_pw'))}">
+      ${u.id === ME?.id ? '' : `<label class="check"><input type="checkbox" class="sw" name="admin"${u.admin ? ' checked' : ''}><span>${esc(t('users.is_admin'))}</span></label>`}`,
+      async (fd) => {
+        await api('/api/users', {op: 'profile', id: u.id, name: fd.get('name')});
+        if (fd.get('password')) await api('/api/users', {op: 'passwd', id: u.id, password: fd.get('password')});
+        if (u.id !== ME?.id && (fd.get('admin') === 'on') !== u.admin) await api('/api/users', {op: 'admin', id: u.id, admin: fd.get('admin') === 'on'});
+        toast(t('common.saved')); showUsers();
+      }, u.id === ME?.id ? null : {danger: t('common.delete'), onDanger: async () => {
+        if (!confirm(t('common.confirm_delete', u.name))) return false;
+        await api('/api/users', {op: 'delete', id: u.id}); toast(t('common.saved')); showUsers(); return true; }});
+  }
+  if (act === 'disable') {
+    return api('/api/users', {op: 'disable', id: u.id, disabled: !u.disabled}).then(() => { toast(t('common.saved')); showUsers(); }).catch((e) => toast(e.message));
+  }
+}
+// ---- invites -------------------------------------------------------
+async function showInvites() {
+  const d = await api('/api/admin/invites');
+  const now = new Date().toISOString().slice(0, 19);
+  const link = (c) => `${location.origin}/login?invite=${encodeURIComponent(c)}`;
+  const rows = d.invites.map((i) => {
+    const expired = i.expires_at && i.expires_at < now, full = i.uses >= i.max_uses;
+    return `<tr><td class="mono">${esc(i.code)}</td><td class="n">${nf(i.uses)} / ${nf(i.max_uses)}</td>
+      <td class="small">${i.expires_at ? esc(i.expires_at.replace('T', ' ').slice(0, 16)) : esc(t('common.none'))} ${expired ? `<span class="badge ng">${esc(t('inv.expired'))}</span>` : full ? `<span class="badge warn">${esc(t('inv.full'))}</span>` : ''}</td>
+      <td class="hide-sm small">${esc(i.team || '')}</td><td class="hide-sm small">${esc(i.note || '')}</td>
+      <td class="acts"><div class="row"><button class="sm ghost" data-copy="${esc(link(i.code))}"><i class="ic ic-copy"></i>${esc(t('inv.link'))}</button><button class="icon danger" data-del="${esc(i.code)}" title="${esc(t('common.delete'))}" aria-label="${esc(t('common.delete'))}"><i class="ic ic-trash-2"></i></button></div></td></tr>`;
+  }).join('');
+  pane.innerHTML = `<div class="toolbar"><span class="small muted">${esc(t('inv.mode', t('inv.mode.' + d.signup)))} · ${esc(t('inv.mode.change'))}</span><span class="sp"></span><button class="primary" id="new"><i class="ic ic-plus"></i>${esc(t('inv.create'))}</button></div>
+    <div class="card" style="padding-top:12px;padding-bottom:12px"><div class="table-wrap"><table><thead><tr><th>${esc(t('inv.code'))}</th><th class="n">${esc(t('inv.used'))}</th><th>${esc(t('inv.expires'))}</th><th class="hide-sm">${esc(t('inv.team'))}</th><th class="hide-sm">${esc(t('inv.note'))}</th><th class="acts"></th></tr></thead>
+    <tbody>${rows || `<tr><td colspan="6" class="empty">${esc(t('common.empty'))}</td></tr>`}</tbody></table></div></div>`;
+  document.getElementById('new').onclick = () => openDialog(t('inv.create'), `
+      <label class="f">${esc(t('inv.max_uses'))}</label><input name="max_uses" type="number" min="1" max="1000" value="1" required>
+      <label class="f">${esc(t('inv.days'))}</label><input name="days" type="number" min="0" max="365" value="14" required>
+      <label class="f">${esc(t('inv.team'))}</label><select name="team"><option value="">${esc(t('common.none'))}</option>${d.teams.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select>
+      <label class="f">${esc(t('inv.note'))}</label><input name="note" maxlength="200">`,
+    async (fd) => {
+      const r = await api('/api/admin/invites', {op: 'create', max_uses: +fd.get('max_uses'), days: +fd.get('days'), team: fd.get('team'), note: fd.get('note')});
+      try { await navigator.clipboard.writeText(link(r.invite.code)); toast(t('common.copied')); } catch (e) {}
+      showInvites();
+    });
+  pane.querySelectorAll('[data-copy]').forEach((b) => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast(t('common.copied')); } catch (e) { prompt(t('inv.link'), b.dataset.copy); } });
+  pane.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => { if (!confirm(t('common.confirm_delete', b.dataset.del))) return; await api('/api/admin/invites', {op: 'delete', code: b.dataset.del}); showInvites(); });
+}
+
+// ---- usage ---------------------------------------------------------
+const USAGE = {month: '', user: '', project: ''};              // 使用量の絞り込み（月・ユーザー・作品）
+async function showUsage(month) {
+  if (month !== undefined && month !== null) USAGE.month = month;
+  const qs = new URLSearchParams(Object.entries(USAGE).filter(([, v]) => v)).toString();
+  const d = await api('/api/admin/usage' + (qs ? '?' + qs : ''));
+  const T = d.totals, name = (id) => (id ? `${esc(d.names[id] || id)}` : `<span class="muted">${esc(t('usage.nobody'))}</span>`);
+  const taskName = V2.taskName;
+  const KIND_COL = {video: 'var(--series-1)', image: 'var(--series-3)', ai: 'var(--series-2)', other: 'var(--line2)'};   // 図の色（theme.css の --series-*：色覚の検査済み）
+  const maxDay = Math.max(1e-9, ...d.days.map((x) => x.usd || 0)), maxCnt = Math.max(1, ...d.days.map((x) => x.count)), byUsd = maxDay > 1e-6;
+  const share = (v, tot) => tot ? Math.round(v / tot * 100) : 0;
+  const totKind = d.kinds.reduce((a, k) => a + (byUsd ? k.usd : k.count), 0);
+  const qcell = (u) => { const q = u.quota; if (!q || (q.usd_month == null && q.gen_month == null)) return '<span class="muted">—</span>';
+    const r = Math.max(q.usd_month != null ? (q.usd_month ? u.usd / q.usd_month : 1) : 0, q.gen_month != null ? (q.gen_month ? u.gens / q.gen_month : 1) : 0), pct = Math.min(100, Math.round(r * 100));
+    return `<div class="meter${pct >= 100 ? ' ng' : pct >= 80 ? ' warn' : ''}" style="width:90px;margin:0" title="${pct}%"><span style="width:${pct}%"></span></div>`; };
+  pane.innerHTML = `
+    <div class="card" style="padding:14px 18px"><div class="row" style="gap:10px 14px">
+      <label class="row small muted">${esc(t('usage.month'))} <input type="month" id="u-m" value="${esc(d.month)}"></label>
+      <label class="row small muted">${esc(t('usage.user'))} <select id="u-user"><option value="">${esc(t('usage.all'))}</option>${d.users.filter((u) => u.user).map((u) => `<option value="${esc(u.user)}"${u.user === (d.filter.user || '') ? ' selected' : ''}>${esc(d.names[u.user] || u.user)}</option>`).join('')}</select></label>
+      <label class="row small muted">${esc(t('usage.project'))} <select id="u-proj" style="max-width:220px"><option value="">${esc(t('usage.all'))}</option>${d.projects.filter((p) => p.project).map((p) => `<option value="${esc(p.project)}"${p.project === (d.filter.project || '') ? ' selected' : ''}>${esc(d.titles[p.project] || p.project)}</option>`).join('')}</select></label>
+      ${d.filter.user || d.filter.project ? `<button class="sm ghost" id="u-clear"><i class="ic ic-x"></i>${esc(t('usage.clear'))}</button>` : ''}
+      <span style="flex:1"></span><a class="small" id="u-csv" href="/api/admin/usage?${esc(new URLSearchParams({...Object.fromEntries(Object.entries(USAGE).filter(([, v]) => v)), month: d.month, format: 'csv'}).toString())}"><i class="ic ic-download"></i>${esc(t('usage.csv'))}</a>
+    </div>${mockNote(d.mode)}</div>
+    <div class="kpis">
+      <div class="kpi"><span class="small muted">${esc(t('usage.total_usd'))}</span><b class="stat">${usd(T.usd)}</b><span class="small muted">${T.gens ? esc(t('usage.per_gen', '$' + nf(T.usd / T.gens, 3))) : '&nbsp;'}</span></div>
+      <div class="kpi"><span class="small muted">${esc(t('usage.total_gens'))}</span><b class="stat">${nf(T.gens)}</b><span class="small muted">${esc(d.kinds.filter((k) => k.kind === 'video' || k.kind === 'image').map((k) => `${t('usage.kind.' + k.kind)} ${nf(k.count)}`).join(' · ')) || '&nbsp;'}</span></div>
+      <div class="kpi"><span class="small muted">${esc(t('usage.total_tokens'))}</span><b class="stat">${nf(T.tokens)}</b><span class="small muted">${esc(t('usage.in_out', nf(T.tokens_in), nf(T.tokens_out)))}</span></div>
+      <div class="kpi"><span class="small muted">${esc(t('usage.active'))}</span><b class="stat">${nf(T.users)}</b><span class="small muted">${esc(t('usage.n_projects', nf(T.projects)))}</span></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><div class="cardhead"><h2>${esc(t('usage.trend'))}</h2><span class="small muted">${esc(t(byUsd ? 'usage.trend_usd' : 'usage.trend_count'))}</span></div>
+        <div class="bars" role="img" aria-label="${esc(t('usage.trend'))}">${d.days.map((x) => { const v = byUsd ? x.usd / maxDay : x.count / maxCnt; return `<span class="bar" title="${esc(x.day)}  ${byUsd ? '$' + nf(x.usd, 2) + ' · ' : ''}${nf(x.count)}"><i style="height:${Math.max(v ? 3 : 0, Math.round(v * 100))}%"></i></span>`; }).join('')}</div>
+        <div class="row small muted" style="justify-content:space-between"><span>${esc(d.days[0].day.slice(5))}</span><span>${esc(d.days[d.days.length - 1].day.slice(5))}</span></div></div>
+      <div class="card"><h2>${esc(t('usage.by_kind'))}</h2>
+        ${d.kinds.length ? `<div class="stack">${d.kinds.map((k) => `<i style="width:${share(byUsd ? k.usd : k.count, totKind)}%;background:${KIND_COL[k.kind]}" title="${esc(t('usage.kind.' + k.kind))}"></i>`).join('')}</div>
+        <table><tbody>${d.kinds.map((k) => `<tr><td><span class="dot" style="background:${KIND_COL[k.kind]}"></span> ${esc(t('usage.kind.' + k.kind))}</td><td class="n">${usd(k.usd)}</td><td class="n">${nf(k.count)} ${esc(t('usage.times'))}</td><td class="n muted">${share(byUsd ? k.usd : k.count, totKind)}%</td></tr>`).join('')}</tbody></table>` : `<p class="empty">${esc(t('common.empty'))}</p>`}</div>
+    </div>
+    ${d.orgs.some((o) => o.org) ? `<div class="card"><h2>${esc(t('usage.by_org'))}</h2><p class="small muted" style="margin-top:-6px">${esc(t('usage.by_org_hint'))}</p><div class="table-wrap"><table><thead><tr><th>${esc(t('users.org'))}</th><th class="n">${esc(t('usage.usd'))}</th><th class="n">${esc(t('usage.total_gens'))}</th><th class="n hide-sm">${esc(t('usage.tokens'))}</th><th class="n">${esc(t('usage.count'))}</th></tr></thead>
+        <tbody>${d.orgs.map((o) => `<tr><td>${o.org ? esc(d.org_names[o.org] || o.org) : `<span class="muted">${esc(t('users.no_org'))}</span>`}</td><td class="n">${usd(o.usd)}</td><td class="n">${nf(o.gens)}</td><td class="n hide-sm">${nf(o.tokens)}</td><td class="n">${nf(o.count)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    <div class="grid2">
+      <div class="card"><h2>${esc(t('usage.by_user'))}</h2><div class="table-wrap"><table><thead><tr><th>${esc(t('usage.user'))}</th><th class="n">${esc(t('usage.usd'))}</th><th class="n">${esc(t('usage.total_gens'))}</th><th class="n hide-sm">${esc(t('usage.tokens'))}</th>${d.current ? `<th>${esc(t('usage.quota'))}</th>` : ''}</tr></thead>
+        <tbody>${d.users.map((u) => `<tr${u.user ? ` data-fu="${esc(u.user)}" style="cursor:pointer"` : ''}${u.user && u.user === d.filter.user ? ' class="sel"' : ''}><td>${name(u.user)}</td><td class="n">${usd(u.usd)}</td><td class="n">${nf(u.gens)}</td><td class="n hide-sm">${nf(u.tokens)}</td>${d.current ? `<td>${qcell(u)}</td>` : ''}</tr>`).join('') || `<tr><td colspan="5" class="empty">${esc(t('common.empty'))}</td></tr>`}</tbody></table></div></div>
+      <div class="card"><h2>${esc(t('usage.by_project'))}</h2><div class="table-wrap"><table><thead><tr><th>${esc(t('usage.project'))}</th><th class="n">${esc(t('usage.usd'))}</th><th class="n">${esc(t('usage.count'))}</th></tr></thead>
+        <tbody>${d.projects.slice(0, 12).map((p) => `<tr${p.project ? ` data-fp="${esc(p.project)}" style="cursor:pointer"` : ''}${p.project && p.project === d.filter.project ? ' class="sel"' : ''}><td>${p.project ? `${esc(d.titles[p.project] || p.project)}${pstate((d.pstates || {})[p.project])} <span class="mono muted">${esc(p.project)}</span>` : `<span class="muted">${esc(t('usage.no_project'))}</span>`}</td><td class="n">${usd(p.usd)}</td><td class="n">${nf(p.count)}</td></tr>`).join('') || `<tr><td colspan="3" class="empty">${esc(t('common.empty'))}</td></tr>`}</tbody></table></div></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><h2>${esc(t('usage.by_model'))}</h2><div class="table-wrap"><table><thead><tr><th>${esc(t('usage.provider'))}</th><th class="n">${esc(t('usage.usd'))}</th><th class="n">${esc(t('usage.count'))}</th><th class="n hide-sm">${esc(t('usage.tokens'))}</th></tr></thead>
+        <tbody>${d.models.map((m) => `<tr><td>${esc(m.provider || '—')}<div class="mono muted">${esc(m.model || '')}</div></td><td class="n">${usd(m.usd)}</td><td class="n">${nf(m.count)}</td><td class="n hide-sm">${m.tokens ? nf(m.tokens) : '—'}</td></tr>`).join('') || `<tr><td colspan="4" class="empty">${esc(t('common.empty'))}</td></tr>`}</tbody></table></div></div>
+      <div class="card"><h2>${esc(t('usage.by_task'))}</h2><div class="table-wrap"><table><thead><tr><th>${esc(t('usage.task'))}</th><th class="n">${esc(t('usage.usd'))}</th><th class="n">${esc(t('usage.count'))}</th><th class="n hide-sm">${esc(t('usage.tokens'))}</th></tr></thead>
+        <tbody>${d.tasks.map((r) => `<tr><td><span class="dot" style="background:${KIND_COL[r.kind]}"></span> ${esc(taskName(r.task))}</td><td class="n">${usd(r.usd)}</td><td class="n">${nf(r.count)}</td><td class="n hide-sm">${r.tokens ? nf(r.tokens) : '—'}</td></tr>`).join('') || `<tr><td colspan="4" class="empty">${esc(t('common.empty'))}</td></tr>`}</tbody></table></div></div>
+    </div>
+    <div class="card"><div class="cardhead"><h2>${esc(t('usage.detail'))}</h2><span class="small muted">${esc(t('usage.detail_n', nf(d.rows.length), nf(T.count)))}</span></div><div class="table-wrap"><table><thead><tr><th>${esc(t('usage.at'))}</th><th>${esc(t('usage.user'))}</th><th class="hide-sm">${esc(t('usage.project'))}</th><th>${esc(t('usage.task'))}</th><th class="hide-sm">${esc(t('usage.provider'))}</th><th class="n">${esc(t('usage.usd'))}</th><th class="n hide-sm">${esc(t('usage.tokens'))}</th></tr></thead>
+      <tbody>${d.rows.slice(0, 100).map((r) => `<tr><td class="small" style="white-space:nowrap">${esc((r.at || '').replace('T', ' ').slice(5, 16))}</td><td>${name(r.user)}</td><td class="hide-sm small">${esc(d.titles[r.project] || r.project || '')}</td><td>${esc(taskName(r.task))}</td><td class="hide-sm small">${esc(r.provider || '')}<span class="mono muted"> ${esc(r.model || '')}</span></td><td class="n">${r.usd ? usd(r.usd) : '—'}</td><td class="n hide-sm">${r.input_tokens + r.output_tokens ? nf(r.input_tokens + r.output_tokens) : '—'}</td></tr>`).join('') || `<tr><td colspan="7" class="empty">${esc(t('common.empty'))}</td></tr>`}</tbody></table></div></div>`;
+  const set = (k, v) => { USAGE[k] = v; showUsage(); };
+  document.getElementById('u-m').onchange = (e) => set('month', e.target.value);
+  document.getElementById('u-user').onchange = (e) => set('user', e.target.value);
+  document.getElementById('u-proj').onchange = (e) => set('project', e.target.value);
+  const cl = document.getElementById('u-clear'); if (cl) cl.onclick = () => { USAGE.user = USAGE.project = ''; showUsage(); };
+  pane.querySelectorAll('[data-fu]').forEach((tr) => tr.onclick = () => set('user', USAGE.user === tr.dataset.fu ? '' : tr.dataset.fu));
+  pane.querySelectorAll('[data-fp]').forEach((tr) => tr.onclick = () => set('project', USAGE.project === tr.dataset.fp ? '' : tr.dataset.fp));
+}
+
+// ---- settings ------------------------------------------------------
+async function showSettings() {
+  const d = await api('/api/admin/settings');
+  const lang = V2.lang;
+  const groups = {};
+  d.settings.forEach((s) => (groups[s.group] = groups[s.group] || []).push(s));
+  const input = (s) => {
+    if (s.choices) return `<select data-key="${esc(s.key)}">${s.choices.map((c) => `<option${c === s.value ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
+    if (s.type === 'bool') return `<input type="checkbox" class="sw" data-key="${esc(s.key)}"${s.value ? ' checked' : ''} aria-label="${esc(s.label[lang] || s.label.ja)}">`;
+    if (s.type === 'int' || s.type === 'float') return `<input type="number" step="${s.type === 'int' ? 1 : 0.01}" data-key="${esc(s.key)}" value="${esc(s.value)}">`;
+    return `<input data-key="${esc(s.key)}" value="${esc(s.value)}" placeholder="${esc(s.default)}">`;
+  };
+  pane.innerHTML = ['users', 'cost'].filter((g) => groups[g])   // AI のモデルは ②モデルの割り当てへ
+    .map((g) => `<div class="card"><div class="cardhead"><h2>${esc(t('set.group.' + g))}</h2></div><div class="setlist">
+    ${groups[g].map((s) => `<div class="setrow"><div class="lbl"><b>${esc(s.label[lang] || s.label.ja)}</b><span class="hint">${esc(s.key)}${s.source === 'db' ? '' : ' · ' + esc(t('set.source.' + s.source))}</span></div>
+      <div class="ctl">${s.source === 'db' ? `<button class="reset" data-reset="${esc(s.key)}" title="${esc(t('set.reset'))}">${esc(t('set.reset'))}</button>` : ''}${input(s)}</div></div>`).join('')}</div></div>`).join('');
+  pane.querySelectorAll('[data-key]').forEach((el) => el.onchange = async () => {
+    const v = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) : el.value;
+    try { await api('/api/admin/settings', {key: el.dataset.key, value: v}); toast(t('common.saved')); showSettings(); }
+    catch (e) { toast(e.message); showSettings(); }
+  });
+  pane.querySelectorAll('[data-reset]').forEach((b) => b.onclick = async () => { await api('/api/admin/settings', {key: b.dataset.reset, value: null}); showSettings(); });
+}
+
+// ---- AI ------------------------------------------------------------
+// 言語モデル：part＝'accounts'（供給元：API の口座。OpenAI / Anthropic 互換の base_url。①供給元とモデル）／'routes'（仕事ごとのモデル。②モデルの割り当て）
+async function showAI(state, part, box) {
+  box = box || document.getElementById('ai-' + part); if (!box) return;
+  const d = state || await api('/api/admin/ai');
+  const L = V2.lang, lbl = (o) => o[L] || o.ja;
+  const accOpts = (prov, sel) => d.accounts.filter((a) => a.provider === prov).map((a) => `<option value="${esc(a.id)}"${a.id === sel ? ' selected' : ''}>${esc(a.name)}${a.enabled ? '' : ' (off)'}</option>`).join('');
+  const models = Object.keys(d.prices);
+  const sdkWarn = ['anthropic', 'openai'].filter((k) => !d.sdk[k]).map((k) => `<p class="msg err">${esc(t('ai.no_sdk', k))}</p>`).join('');
+  const effLbl = (e) => e || t('common.default');
+  const accHtml = `<div class="card"><div class="cardhead"><div><h2>${esc(t('ai.accounts'))}</h2><p class="small muted" style="margin:4px 0 0">${esc(t('ai.accounts_hint'))}</p></div><button class="primary" id="acc-add"><i class="ic ic-plus"></i>${esc(t('ai.add_account'))}</button></div>${sdkWarn}
+    <div class="table-wrap"><table><thead><tr><th>${esc(t('users.name'))}</th><th>${esc(t('ai.provider'))}</th><th>${esc(t('ai.key'))}</th><th class="hide-sm">base_url</th><th>${esc(t('users.status'))}</th><th class="acts"></th></tr></thead><tbody>
+    ${d.accounts.map((a) => `<tr><td><b>${esc(a.name)}</b></td><td>${esc(lbl(d.providers[a.provider].label))}</td><td class="mono">${esc(a.key_hint || '—')}</td>
+      <td class="hide-sm small muted">${esc(a.base_url || '—')}</td><td><span class="state"><span class="dot ${a.enabled ? 'ok' : ''}"></span>${esc(a.enabled ? t('ai.enabled') : t('inf.off'))}</span></td>
+      <td class="acts"><div class="row"><button class="icon" data-acc-edit="${esc(a.id)}" title="${esc(t('users.edit'))}" aria-label="${esc(t('users.edit'))}"><i class="ic ic-pencil"></i></button><button class="icon danger" data-acc-del="${esc(a.id)}" title="${esc(t('common.delete'))}" aria-label="${esc(t('common.delete'))}"><i class="ic ic-trash-2"></i></button></div></td></tr>`).join('') || `<tr><td colspan="6" class="empty">${esc(t('ai.no_accounts'))}</td></tr>`}
+    </tbody></table></div></div>`;
+  const allHtml = `<div class="card"><div class="cardhead"><div><h2>${esc(t('ai.all_title'))}</h2><p class="small muted" style="margin:4px 0 0">${esc(t('ai.all_hint'))}</p></div></div>
+    <div class="row" style="flex-wrap:wrap;gap:8px;align-items:flex-end">
+      <div><label class="f">${esc(t('ai.provider'))}</label><select id="all-prov">${Object.keys(d.providers).map((p) => `<option value="${p}">${esc(lbl(d.providers[p].label))}</option>`).join('')}</select></div>
+      <div><label class="f">${esc(t('ai.account'))}</label><select id="all-acc"></select></div>
+      <div><label class="f">${esc(t('ai.model'))}</label><input id="all-model" list="models" class="mono" autocomplete="off" spellcheck="false"></div>
+      <button class="primary" id="all-apply">${esc(t('ai.all_apply'))}</button></div></div>`;
+  const routeHtml = allHtml + `<div class="card"><p class="small muted" style="margin:0 0 8px">${esc(t('ai.routes_hint'))}</p>
+    <datalist id="models">${models.map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
+    <div class="list">${d.tasks.map((x) => { const r = x.route, acc = d.accounts.find((a) => a.id === r.account); return `<div class="li" data-task="${esc(x.task)}">
+      <div class="lbl"><b>${esc(lbl(x.label))}${x.agent ? `<span class="badge acc">${esc(t('ai.agent'))}</span>` : ''}${r.source === 'task' ? `<span class="badge">${esc(t('ai.src.task'))}</span>` : ''}</b><span class="hint">${esc(x.task)}</span></div>
+      <div class="val"><span class="chip">${esc(lbl(d.providers[r.provider].label))}${acc ? ' · ' + esc(acc.name) : ''}</span>${r.model ? `<span class="chip mono">${esc(r.model)}</span>` : ''}<span class="chip">${esc(t('ai.effort'))}：${esc(effLbl(r.effort))}</span>${r.max_tokens ? `<span class="chip">${esc(nf(r.max_tokens))} tok</span>` : ''}</div>
+      <div class="acts">${x.agent ? '' : `<button class="sm ghost" data-act="test">${esc(t('ai.test'))}</button>`}<button class="sm" data-act="edit"><i class="ic ic-pencil"></i>${esc(t('users.edit'))}</button></div></div>`; }).join('')}</div></div>`;
+  box.innerHTML = part === 'accounts' ? accHtml : routeHtml;
+
+  const post = async (body) => { const r = await api('/api/admin/ai', body); toast(t('common.saved')); showAI(r, part, box); };
+  const accDialog = (a) => openDialog(a ? `${t('users.edit')} — ${a.name}` : t('ai.add_account'), `
+      <label class="f">${esc(t('ai.provider'))}</label><select name="provider"${a ? ' disabled' : ''}>${['anthropic', 'openai'].map((p) => `<option value="${p}"${a && a.provider === p ? ' selected' : ''}>${esc(lbl(d.providers[p].label))}</option>`).join('')}</select>
+      <label class="f">${esc(t('users.name'))}</label><input name="name" maxlength="60" value="${esc(a ? a.name : '')}" required>
+      <label class="f">${esc(t('ai.key'))}</label><input name="key" type="password" autocomplete="off"${a ? ` placeholder="${esc(t('ai.key_keep'))}"` : ' required'}>
+      <label class="f">${esc(t('ai.base_url'))}</label><input name="base_url" value="${esc(a ? a.base_url || '' : '')}" placeholder="https://（空なら既定の接続先）">
+      <label class="f">${esc(t('inv.note'))}</label><input name="note" maxlength="200" value="${esc(a ? a.note || '' : '')}">
+      <label class="check"><input type="checkbox" class="sw" name="enabled"${!a || a.enabled ? ' checked' : ''}><span>${esc(t('ai.enabled'))}</span></label>`,
+    async (fd) => post({op: 'account_save', id: a ? a.id : null, provider: a ? a.provider : fd.get('provider'), name: fd.get('name'), key: fd.get('key'), base_url: fd.get('base_url'), note: fd.get('note'), enabled: fd.get('enabled') === 'on'}));
+  const addB = box.querySelector('#acc-add'); if (addB) addB.onclick = () => accDialog(null);
+  box.querySelectorAll('[data-acc-edit]').forEach((b) => b.onclick = () => accDialog(d.accounts.find((a) => a.id === b.dataset.accEdit)));
+  box.querySelectorAll('[data-acc-del]').forEach((b) => b.onclick = async () => { if (!confirm(t('common.confirm_delete', b.dataset.accDel))) return; try { await post({op: 'account_delete', id: b.dataset.accDel}); } catch (e) { toast(e.message); } });
+
+  const routeDialog = (x) => { const r = x.route;
+    openDialog(lbl(x.label), `
+      <label class="f">${esc(t('ai.provider'))}</label><select name="provider" id="rt-prov">${Object.keys(d.providers).map((p) => `<option value="${p}"${p === r.provider ? ' selected' : ''}>${esc(lbl(d.providers[p].label))}</option>`).join('')}</select>
+      <label class="f">${esc(t('ai.account'))}</label><select name="account" id="rt-acc"></select>
+      <label class="f">${esc(t('ai.model'))}</label><input name="model" id="rt-model" list="models" class="mono" value="${esc(r.model || '')}" autocomplete="off" spellcheck="false">
+      <label class="f">${esc(t('ai.effort'))}</label><select name="effort">${d.efforts.map((e) => `<option value="${e}"${e === (r.effort || '') ? ' selected' : ''}>${esc(effLbl(e))}</option>`).join('')}</select>
+      <label class="f">${esc(t('ai.max_tokens'))}</label><input name="max_tokens" type="number" min="256" max="128000" step="256" value="${esc(r.max_tokens || '')}" placeholder="16000">`,
+      async (fd) => post({op: 'route_set', task: x.task, provider: fd.get('provider'), account: fd.get('account') || '', model: fd.get('model'), effort: fd.get('effort'), max_tokens: fd.get('max_tokens')}),
+      r.source === 'task' ? {danger: t('set.reset'), onDanger: async () => { await post({op: 'route_reset', task: x.task}); return true; }} : {});
+    const prov = document.getElementById('rt-prov'), acc = document.getElementById('rt-acc');
+    const syncAcc = (keep) => { const p = prov.value, need = d.providers[p].needs_key; acc.disabled = !need;
+      acc.innerHTML = need ? (accOpts(p, keep ? r.account : '') || `<option value="">${esc(t('ai.no_accounts'))}</option>`) : `<option value="">${esc(t('ai.no_key_needed'))}</option>`;
+      if (!keep && need) document.getElementById('rt-model').value = ''; };
+    prov.onchange = () => syncAcc(false); syncAcc(true);
+  };
+  const aProv = box.querySelector('#all-prov');
+  if (aProv) {                                                           // 一括切り替え
+    const aAcc = box.querySelector('#all-acc'), aModel = box.querySelector('#all-model');
+    const cur = (d.tasks.find((x) => x.task === 'assist.chat') || d.tasks[0]).route;
+    aProv.value = cur.provider; aModel.value = cur.model || '';
+    const sync = (keep) => { const p = aProv.value, need = d.providers[p].needs_key; aAcc.disabled = !need;
+      aAcc.innerHTML = need ? (accOpts(p, keep ? cur.account : '') || `<option value="">${esc(t('ai.no_accounts'))}</option>`) : `<option value="">${esc(t('ai.no_key_needed'))}</option>`;
+      if (!keep) aModel.value = ''; };
+    aProv.onchange = () => sync(false); sync(true);
+    box.querySelector('#all-apply').onclick = async () => {
+      const name = lbl(d.providers[aProv.value].label) + (aModel.value ? ' · ' + aModel.value : '');
+      if (!confirm(t('ai.all_confirm', name))) return;
+      try { await post({op: 'route_all', provider: aProv.value, account: aAcc.value || '', model: aModel.value}); } catch (e) { toast(e.message); }
+    };
+  }
+  box.querySelectorAll('.li[data-task]').forEach((li) => {
+    const x = d.tasks.find((k) => k.task === li.dataset.task);
+    li.querySelector('[data-act="edit"]').onclick = () => routeDialog(x);
+    const ts = li.querySelector('[data-act="test"]');
+    if (ts) ts.onclick = async () => {
+      if (!confirm(t('ai.test_cost'))) return;
+      ts.disabled = true;
+      try { const r = await api('/api/admin/ai', {op: 'test', task: x.task}); toast(r.ok ? t('ai.test_ok', r.text, r.provider, r.model) : sv(r.error)); }
+      catch (e) { toast(e.message); } finally { ts.disabled = false; }
+    };
+  });
+}
+
+// ---- ② モデルの割り当て ----
+let ASG_FW = '';                                          // 「表示」で選んだフレームワーク（空＝いつもの流れ。描き直しをまたいで保つ）
+async function showAssign(state) {
+  // 生成リソースの制御面：機能の一覧・供給元・モデルはすべて /api/admin/resources から。ここに機能ごとの決め打ちを書かない（決まり：motto_studio/resources.py）
+  const d = state || await api('/api/admin/resources' + (ASG_FW ? '?fw=' + encodeURIComponent(ASG_FW) : ''));
+  if (ASG_FW && !d.fw) ASG_FW = '';                       // 消えたフレームワークはいつもの流れに戻す
+  const L = V2.lang, lbl = (o) => typeof o === 'string' ? o : (o[L] || o.ja);
+  const provOf = (kind, id) => (d.providers[kind] || []).find((p) => p.id === id);
+  const modelName = (kind, pid, mid) => { const p = provOf(kind, pid); const m = p && p.models.find((x) => x.id === mid); return m ? m.name : mid; };
+  const chips = (f) => { const a = f.assigned;
+    if (f.multi) return a.items.map((x, i) => `<span class="chip">${i === 0 ? `<i class="ic ic-star"></i>` : ''}${esc(lbl((provOf(f.kind, x.provider) || {label: x.provider || '—'}).label))} · <b class="mono">${esc(modelName(f.kind, x.provider, x.model))}</b>${x.missing ? ` <span class="badge warn">${esc(t('asg.prov_missing'))}</span>` : ''}</span>`).join('') || `<span class="chip">—</span>`;
+    const p = provOf(f.kind, a.provider);
+    return `<span class="chip">${esc(p ? lbl(p.label) : (a.provider || '—'))}${p && !p.ready ? ` <span class="badge warn">${esc(t('asg.not_ready'))}</span>` : ''}</span>${a.model ? `<span class="chip mono">${esc(modelName(f.kind, a.provider, a.model))}</span>` : ''}`
+      + (f.kind === 'llm' ? `<span class="chip">${esc(t('ai.effort'))}：${esc(a.effort || t('common.default'))}</span>` : ''); };
+  const row = (f) => `<div class="li" data-fn="${esc(f.id)}"><div class="lbl"><b>${esc(lbl(f.label))}${f.agent ? `<span class="badge acc">${esc(t('ai.agent'))}</span>` : ''}${f.assigned.source === 'task' ? `<span class="badge">${esc(t('ai.src.task'))}</span>` : ''}</b><span class="hint mono">${esc(f.id)}</span></div>
+      <div class="val">${chips(f)}</div><div class="acts"><button class="sm" data-act="edit"><i class="ic ic-pencil"></i>${esc(t('users.edit'))}</button></div></div>`;
+  const sect = (kind) => { const fs = d.functions.filter((f) => f.kind === kind), ps = (d.providers[kind] || []).filter((p) => !['auto', 'off'].includes(p.id));
+    return `<div class="sect"><div class="secth"><div><h2>${esc(lbl(d.kinds[kind]))}</h2><p class="small muted">${esc(t('asg.kind_providers', ps.map((p) => lbl(p.label)).join('、') || '—'))}</p></div></div>
+      <div class="card">${ps.length || kind === 'image' || kind === 'measure' ? '' : `<p class="msg">${esc(t('asg.no_provider'))}</p>`}<div class="list">${fs.map(row).join('')}</div></div></div>`; };
+  // フレームワークの段ごとのモデル
+  const fnLabel = (id) => { const f = d.functions.find((x) => x.id === id); return f ? lbl(f.label) : id; };
+  const fwRow = (s) => `<div class="li"><div class="lbl"><b><span class="mono">${esc(s.id)}</span> ${esc(s.stage === 'chat' ? t('asg.chat_name') : s.name)}${s.by_fw ? `<span class="badge acc">${esc(t('asg.by_fw'))}</span>` : ''}</b><span class="hint">${esc(t('asg.stage.' + (s.stage === 'video' || s.stage === 'chat' ? s.stage : 'script')))}${s.by_fw ? '' : ' · ' + esc(t('asg.via', fnLabel(s.function)))}</span></div>
+      <div class="val">${chips({kind: 'llm', assigned: s.assigned})}</div></div>`;
+  const fwSect = () => !d.fw ? '' : `<div class="sect"><div class="secth"><div><h2>${esc(t('asg.fw_title', d.fw.title))}</h2><p class="small muted">${esc(t('asg.fw_hint'))}</p></div></div>
+      <div class="card"><div class="list">${d.fw.steps.map(fwRow).join('')}</div></div></div>`;
+  const view = `<label class="row small muted" style="margin:0 0 16px">${esc(t('asg.view'))} <select id="as-fw" style="max-width:320px"><option value="">${esc(t('asg.view_default'))}</option>${(d.frameworks || []).map((f) => `<option value="${esc(f.id)}"${f.id === ASG_FW ? ' selected' : ''}>${esc(f.title)}</option>`).join('')}</select></label>`;
+  // フレームワークを選んだときは、割り当てを その作品で使う・作品の外・使わない に分ける。組分けは resources.fw_uses
+  const useOf = (f) => (d.fw.uses || {})[f.id] || {group: 'unused', why: ''};
+  const whyText = (u) => u.why === 'step' ? t('asg.why.step', u.steps.join('・')) : t('asg.why.' + u.why);
+  const fwRowOf = (f) => row(f).replace(`<span class="hint mono">${esc(f.id)}</span>`, `<span class="hint">${esc(whyText(useOf(f)))} · <span class="mono">${esc(f.id)}</span></span>`);
+  const group = (g, title, hint) => { const fs = d.functions.filter((f) => useOf(f).group === g);
+    const card = `<div class="card"><div class="list">${fs.map(g === 'unused' ? row : fwRowOf).join('')}</div></div>`;
+    return !fs.length ? '' : title ? `<div class="sect"><div class="secth"><div><h2>${esc(title)}</h2><p class="small muted">${esc(hint)}</p></div></div>${card}</div>` : card; };
+  const unusedN = d.fw ? d.functions.filter((f) => useOf(f).group === 'unused').length : 0;
+  const fwBody = () => `${fwSect()}${group('also', t('asg.fw_also', d.fw.title), t('asg.fw_also_hint', d.fw.title))}${group('outside', t('asg.fw_outside'), t('asg.fw_outside_hint'))}`
+    + (unusedN ? `<details class="sect"><summary class="small muted" style="cursor:pointer">${esc(t('asg.fw_unused', d.fw.title, unusedN))}</summary><p class="small muted">${esc(t('asg.fw_unused_hint', d.fw.title))}</p>${group('unused', '', '')}</details>` : '');
+  pane.innerHTML = `${view}<p class="small muted" style="margin:0 0 16px">${esc(t('asg.rules'))}</p>${d.fw ? fwBody() : Object.keys(d.kinds).map(sect).join('')}`;
+  document.getElementById('as-fw').onchange = (e) => { ASG_FW = e.target.value; showAssign(); };
+  const post = async (body) => { const r = await api('/api/admin/resources', Object.assign(body, {fw: ASG_FW || null})); toast(t('common.saved')); showAssign(r); return true; };   // 失敗はダイアログの中に出す
+  // 供給元 → モデル の 2 段の選び方（共通）。モデルの一覧が無い・手で書ける供給元は入力欄を出す
+  const pickers = (kind, pid, mid) => `<label class="f">${esc(t('asg.provider'))}</label><select name="provider" id="as-prov">${(d.providers[kind] || []).map((p) => `<option value="${esc(p.id)}"${p.id === pid ? ' selected' : ''}>${esc(lbl(p.label))}${p.ready ? '' : '（' + esc(t('asg.not_ready')) + '）'}</option>`).join('')}</select>
+      <div id="as-mwrap"><label class="f">${esc(t('asg.model'))}</label><select id="as-msel"></select><input name="model" id="as-model" class="mono" autocomplete="off" spellcheck="false" placeholder="${esc(t('asg.manual_ph'))}" value="${esc(mid || '')}" style="margin-top:8px"></div>`;
+  const wire = (kind, mid) => { const ps = document.getElementById('as-prov'), ms = document.getElementById('as-msel'), mi = document.getElementById('as-model'), wrap = document.getElementById('as-mwrap');
+    const sync = (keep) => { const p = provOf(kind, ps.value) || {models: [], free: true}; const cur = keep ? mid : '';
+      wrap.hidden = !p.models.length && !p.free;
+      const known = p.models.some((m) => m.id === cur);
+      ms.innerHTML = p.models.map((m) => `<option value="${esc(m.id)}"${m.id === cur ? ' selected' : ''}>${esc(m.name)}${m.name !== m.id ? ' · ' + esc(m.id) : ''}</option>`).join('') + (p.free ? `<option value="__manual"${cur && !known ? ' selected' : ''}>${esc(t('asg.manual'))}</option>` : '');
+      ms.hidden = !p.models.length; if (!p.models.length && p.free) ms.value = '__manual';
+      if (!cur && p.models.length) ms.value = p.models[0].id;
+      mi.hidden = ms.value !== '__manual' && !!p.models.length; mi.value = (ms.value === '__manual' || !p.models.length) ? (known ? '' : cur) : ms.value; };
+    ms.onchange = () => { mi.hidden = ms.value !== '__manual'; if (ms.value !== '__manual') mi.value = ms.value; else { mi.value = ''; mi.focus(); } };
+    ps.onchange = () => sync(false); sync(true); };
+  const edit = (f) => { const a = f.assigned;
+    if (f.multi) {
+      const items = a.items.map((x) => x.model);
+      const body = () => `<div class="list" id="as-items">${items.map((k, i) => { const it = a.items.find((x) => x.model === k) || {provider: (d.providers[f.kind].find((p) => p.models.some((m) => m.id === k)) || {}).id};
+          return `<div class="li"><div class="lbl"><b>${esc(modelName(f.kind, it.provider, k))}</b><span class="hint">${esc(lbl((provOf(f.kind, it.provider) || {label: it.provider || '—'}).label))}${it.missing ? ` <span class="badge warn">${esc(t('asg.prov_missing'))}</span>` : ''}</span></div><div class="val">${i === 0 ? `<span class="badge acc">${esc(t('common.default'))}</span>` : `<span class="chip">${esc(t('asg.order', i + 1))}</span>`}</div>
+            <div class="acts">${i ? `<button type="button" class="sm" data-top="${i}"><i class="ic ic-star"></i>${esc(t('vm.make_default'))}</button>` : ''}${items.length > 1 ? `<button type="button" class="icon danger" data-rm="${i}" title="${esc(t('asg.remove'))}" aria-label="${esc(t('asg.remove'))}"><i class="ic ic-x"></i></button>` : ''}</div></div>`; }).join('')}</div>
+        <div class="sect" style="margin-top:12px"><b class="small">${esc(t('asg.add_model'))}</b>${pickers(f.kind, (d.providers[f.kind][0] || {}).id, '')}<button type="button" class="sm" id="as-add" style="margin-top:8px"><i class="ic ic-plus"></i>${esc(t('asg.add_model'))}</button></div>`;
+      openDialog(lbl(f.label), `<div id="as-body"></div>`, async () => post({function: f.id, items: items.map((m) => ({model: m}))}));
+      const draw = () => { document.getElementById('as-body').innerHTML = (d.providers[f.kind] || []).length ? body() : `<p class="msg">${esc(t('asg.no_provider'))}</p>`;
+        const box = document.getElementById('as-body'); if (!document.getElementById('as-prov')) return; wire(f.kind, '');
+        box.querySelectorAll('[data-top]').forEach((b) => b.onclick = () => { const [k] = items.splice(+b.dataset.top, 1); items.unshift(k); draw(); });
+        box.querySelectorAll('[data-rm]').forEach((b) => b.onclick = () => { items.splice(+b.dataset.rm, 1); draw(); });
+        document.getElementById('as-add').onclick = () => { const m = document.getElementById('as-model').value.trim(); if (m && !items.includes(m)) { items.push(m); draw(); } }; };
+      draw(); return;
+    }
+    const llm = f.kind === 'llm';
+    openDialog(lbl(f.label), pickers(f.kind, a.provider, a.model) + (llm ? `
+      <label class="f">${esc(t('ai.effort'))}</label><select name="effort">${d.efforts.map((e) => `<option value="${e}"${e === (a.effort || '') ? ' selected' : ''}>${esc(e || t('common.default'))}</option>`).join('')}</select>
+      <label class="f">${esc(t('ai.max_tokens'))}</label><input name="max_tokens" type="number" min="256" max="128000" step="256" value="${esc(a.max_tokens || '')}" placeholder="16000">` : ''),
+      async (fd) => post({function: f.id, provider: fd.get('provider'), model: String(fd.get('model') || '').trim(), extra: llm ? {effort: fd.get('effort'), max_tokens: fd.get('max_tokens')} : {}}),
+      llm && a.source === 'task' ? {danger: t('set.reset'), onDanger: async () => post({function: f.id, provider: null})} : {});
+    wire(f.kind, a.model);
+  };
+  pane.querySelectorAll('.li[data-fn]').forEach((li) => { const f = d.functions.find((x) => x.id === li.dataset.fn); li.querySelector('[data-act="edit"]').onclick = () => edit(f); });
+}
+
+// ---- infrastructure ------------------------------------------------
+const S_OPEN = {values: false};                          // 「接続先とキー」を開いているか（描き直しをまたいで保つ）
+async function showInfra(state, ASSIGN = false) {
+  const d = state || await api('/api/admin/infra');
+  const L = V2.lang, lbl = (o) => o[L] || o.ja;
+  const src = (s) => `<span class="badge${s === 'db' ? ' acc' : s === 'none' ? '' : ' ok'}">${esc(t('inf.src.' + s))}</span>`;
+  const byGroup = {}; d.values.forEach((v) => (byGroup[v.group] = byGroup[v.group] || []).push(v));
+  const PROVS = d.providers.filter((x) => x.kind !== 'machine' && !x.multi);   // 生成は API の供給元だけ（自前の機械は扱わない）
+  const PV = Object.fromEntries(PROVS.map((x) => [x.id, x])), VM = Object.fromEntries(d.video_models.map((m) => [m.key, m]));
+  const stBadge = (st) => `<span class="badge ${st === 'ready' ? 'ok' : st === 'off' ? '' : 'warn'}"><span class="dot ${st === 'ready' ? 'ok' : st === 'off' ? '' : 'warn'}" style="box-shadow:none;width:6px;height:6px"></span>${esc(t('pv.state.' + st))}</span>`;
+  const vmSel = d.video_models.filter((m) => !m.fixed), vmOn = vmSel.filter((m) => m.enabled).length;
+  const modelRow = (m) => `<div class="mrow${m.enabled ? '' : ' off'}"><div class="mi"><b title="${esc(m.key)}">${esc(m.name)}</b>${m.enabled && m.order === 0 ? `<span class="badge acc">${esc(t('common.default'))}</span>` : ''}${m.experimental ? '<span class="badge warn">beta</span>' : ''}
+      <div class="meta">${esc(t('vm.spec', m.seconds[0], m.seconds[1], m.max_refs))}${m.usd_per_sec ? ` · $${nf(m.usd_per_sec, 3)}${esc(t('vm.per_sec'))}` : ''}</div></div>
+    ${ASSIGN ? `${m.enabled && m.order !== 0 ? `<button class="sm ghost" data-vm-def="${esc(m.key)}" title="${esc(t('vm.make_default'))}" aria-label="${esc(t('vm.make_default'))}"><i class="ic ic-star"></i></button>` : ''}
+    <input type="checkbox" class="sw" data-vm="${esc(m.key)}"${m.enabled ? ' checked' : ''}${m.enabled && vmOn === 1 ? ' disabled' : ''} aria-label="${esc(t('vm.selectable'))}" title="${esc(t('vm.selectable'))}">` : `<span class="badge ${m.enabled ? 'ok' : ''}">${esc(t(m.enabled ? 'asg.in_use' : 'asg.not_used'))}</span>`}</div>`;   // 選べるか・既定は ②モデルの割り当てで決める（ここは見るだけ）
+  const provCard = (x) => `<div class="pv ${x.state}">
+      <div class="pvh"><span class="pvicon"><i class="ic ic-${x.kind === 'measure' ? 'gauge' : 'zap'}"></i></span><div class="pvt"><b>${esc(lbl(x.label))}</b><span class="small muted">${esc(t('pv.kind.' + x.kind))}${x.note ? ' · ' + esc(lbl(x.note)) : ''}</span></div>${stBadge(x.state)}
+        ${x.switch ? `<input type="checkbox" class="sw" data-pv-sw="${esc(x.id)}"${x.switch.on ? ' checked' : ''} aria-label="${esc(t('pv.use'))}" title="${esc(t('pv.use'))}">` : ''}</div>
+      <dl class="pvkv"><dt>${esc(t('pv.endpoint'))}</dt><dd class="mono">${x.endpoint.value ? esc(x.endpoint.value) : `<span class="unset">${esc(t('pv.unset'))}</span>`}${x.endpoint.fixed ? ` <span class="badge">${esc(t('pv.fixed'))}</span>` : x.endpoint.is_default ? ` <span class="badge">${esc(t('common.default'))}</span>` : ''}</dd>
+        <dt>API Key</dt><dd class="mono">${x.api_key.set ? '••••••••' + esc(x.api_key.hint.replace('…', '')) : `<span class="unset">${esc(t('pv.unset'))}</span>`}</dd></dl>
+      ${x.models.length ? `<div class="pvm">${x.models.map((k) => VM[k] ? modelRow(VM[k]) : '').join('')}</div>` : ''}
+      <div class="acts"><button class="sm${x.missing.length ? ' primary' : ''}" data-pv-edit="${esc(x.id)}"><i class="ic ic-${x.missing.length ? 'plus' : 'pencil'}"></i>${esc(t(x.missing.length ? 'pv.connect' : 'pv.edit'))}</button>
+        ${x.missing.length ? '' : `<button class="sm" data-pv-test="${esc(x.id)}"><i class="ic ic-zap"></i>${esc(t('pv.test'))}</button>`}
+        <button class="sm ghost danger" data-pv-del="${esc(x.id)}" style="margin-left:auto" aria-label="${esc(t('pv.remove'))}" title="${esc(t('pv.remove'))}"><i class="ic ic-trash-2"></i></button></div>
+    </div>`;
+  const canAdd = d.catalog.some((c) => !c.added && c.kind !== 'machine'), IMG = d.image, ADDED = (id) => (d.catalog.find((c) => c.id === id) || {}).added;
+  const oaOk = IMG.engine === 'openai' && IMG.ready;
+  const imgCards = (ADDED('openai_image') ? `<div class="pv ${oaOk ? 'ready' : 'incomplete'}">
+      <div class="pvh"><span class="pvicon"><i class="ic ic-image"></i></span><div class="pvt"><b>OpenAI Images</b><span class="small muted">${esc(t('pv.kind.image'))}</span></div>${stBadge(oaOk ? 'ready' : 'incomplete')}</div>
+      <dl class="pvkv"><dt>${esc(t('img.account'))}</dt><dd>${IMG.engine === 'openai' ? esc((IMG.accounts.find((a) => a.id === IMG.account) || IMG.accounts[0] || {}).name || t('pv.unset')) : `<span class="unset">${esc(t('pv.unset'))}</span>`}</dd><dt>${esc(t('pv.endpoint'))}</dt><dd class="mono">${(() => { const a = IMG.accounts.find((x) => x.id === IMG.account) || IMG.accounts[0]; return a ? esc(a.endpoint) + (a.endpoint_default ? ` <span class="badge">${esc(t('common.default'))}</span>` : '') : `<span class="unset">${esc(t('pv.unset'))}</span>`; })()}</dd>
+        <dt>API Key</dt><dd class="mono">${(() => { const a = IMG.accounts.find((x) => x.id === IMG.account) || IMG.accounts[0]; return a && a.key_hint ? esc(a.key_hint) : `<span class="unset">${esc(t('pv.unset'))}</span>`; })()}</dd>
+        <dt>${esc(t('img.model'))}</dt><dd class="mono">${esc(IMG.model)}</dd></dl>
+      <div class="acts"><button class="sm${oaOk ? '' : ' primary'}" id="img-edit"><i class="ic ic-${oaOk ? 'pencil' : 'plus'}"></i>${esc(t(oaOk ? 'pv.edit' : 'pv.connect'))}</button>
+        <button class="sm ghost danger" data-pv-del="openai_image" style="margin-left:auto" aria-label="${esc(t('pv.remove'))}" title="${esc(t('pv.remove'))}"><i class="ic ic-trash-2"></i></button></div></div>` : '');
+  if (ASSIGN) return showAssign();
+  pane.innerHTML = `
+  <div class="sect"><div class="secth"><div><h2>${esc(t('asg.llm_providers'))}</h2><p class="small muted">${esc(t('asg.llm_providers_hint'))}</p></div></div><div id="ai-accounts"></div></div>
+  <div class="sect"><div class="secth"><div><h2>${esc(t('pv.title'))}</h2><p class="small muted">${esc(t('pv.hint'))}</p></div>
+      ${canAdd ? `<button class="primary" id="pv-add"><i class="ic ic-plus"></i>${esc(t('pv.add'))}</button>` : ''}</div>
+    <p class="small ${IMG.using ? 'muted' : ''}" style="margin:-4px 0 12px${IMG.using ? '' : ';color:var(--warn)'}"><i class="ic ic-image"></i>${esc(IMG.using ? t('img.using_now', IMG.using) : t('img.none_long'))}</p>
+    ${PROVS.length || ADDED('openai_image') ? `<div class="pvgrid">${PROVS.map(provCard).join('')}${imgCards}</div>` : `<button class="tile add" id="pv-add-empty" style="width:100%;min-height:160px"><i class="ic ic-plus"></i>${esc(t('pv.add'))}<span class="small muted" style="font-weight:400">${esc(t('pv.empty'))}</span></button>`}</div>
+  <details class="card fold" id="inf-values"${S_OPEN.values ? ' open' : ''}><summary>${esc(t('inf.advanced'))}</summary><p class="small muted">${esc(t('inf.values_hint'))}</p>
+    ${Object.keys(d.groups).filter((g) => byGroup[g]).map((g) => `<h3 style="margin-top:16px">${esc(lbl(d.groups[g]))}</h3><div class="table-wrap"><table class="kv"><tbody>
+      ${byGroup[g].map((v) => `<tr><td>${esc(lbl(v.label))}<div class="mono muted">${esc(v.key)}</div></td><td class="mono small">${esc(v.value || '—')}</td><td>${src(v.source)}</td>
+        <td><div class="row"><button class="sm" data-val="${esc(v.key)}">${esc(t('inf.set_value'))}</button>${v.source === 'db' ? `<button class="sm ghost" data-val-reset="${esc(v.key)}">${esc(t('set.reset'))}</button>` : ''}</div></td></tr>`).join('')}
+    </tbody></table></div>`).join('')}
+  </details>`;
+  document.getElementById('inf-values').ontoggle = (e) => { S_OPEN.values = e.target.open; };
+  const post = async (body) => { try { const r = await api('/api/admin/infra', body); toast(t('common.saved')); showInfra(r); } catch (e) { toast(e.message); showInfra(); } };
+  pane.querySelectorAll('[data-sw]').forEach((el) => el.onchange = () => post({op: 'switch_set', key: el.dataset.sw, on: el.checked}));
+  pane.querySelectorAll('[data-sw-reset]').forEach((b) => b.onclick = () => post({op: 'switch_reset', key: b.dataset.swReset}));
+  const enabledKeys = () => d.video_models.filter((m) => m.enabled).map((m) => m.key);
+  pane.querySelectorAll('[data-vm]').forEach((el) => el.onchange = () => { const k = el.dataset.vm, cur = enabledKeys(); post({op: 'video_models_set', keys: el.checked ? [...cur, k] : cur.filter((x) => x !== k)}); });
+  pane.querySelectorAll('[data-vm-def]').forEach((b) => b.onclick = () => post({op: 'video_default', key: b.dataset.vmDef}));
+  const valDialog = (key, after) => { const v = d.values.find((x) => x.key === key); openDialog(`${lbl(v.label)}`, `
+      <div class="mono muted">${esc(v.key)}</div><label class="f">${esc(t('inf.new_value'))}</label><input name="value" ${v.secret ? 'type="password" autocomplete="off"' : `value="${esc(v.value)}"`}>`,
+    async (fd) => { const r = await api('/api/admin/infra', {op: 'value_set', key: v.key, value: fd.get('value')}); toast(t('common.saved')); d.values = r.values; if (after) after(r); else showInfra(r); }); };
+  const provDialog = (x) => openDialog(`${lbl(x.label)}`, `
+      <p class="small muted" style="margin:0">${esc(t('pv.kind.' + x.kind))}${x.console ? ` · <a href="${esc(x.console)}" target="_blank" rel="noopener">${esc(t('pv.get_key'))}</a>` : ''}</p>
+      <label class="f" for="pv-url">${esc(t('pv.endpoint'))}</label><input id="pv-url" name="url" class="mono" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://host.example.com/api" value="${esc(x.endpoint.is_default ? '' : x.endpoint.value)}"${x.endpoint.fixed ? ' readonly' : ''}>
+      <div class="small muted">${esc(t(x.endpoint.fixed ? 'pv.endpoint_fixed' : x.endpoint.is_default ? 'pv.endpoint_default' : 'pv.endpoint_hint', x.endpoint.value))}</div>
+      <label class="f" for="pv-key">API Key</label><input id="pv-key" name="key" class="mono" type="password" autocomplete="off" spellcheck="false" placeholder="${esc(x.api_key.set ? t('pv.key_keep', x.api_key.hint) : 'sk-…')}">
+      ${x.options.map((o) => `<label class="f">${esc(lbl(o.label))}</label><input name="opt:${esc(o.key)}" class="mono" autocomplete="off" ${o.secret ? `type="password" placeholder="${esc(o.set ? t('pv.key_keep', o.value) : t('pv.optional'))}"` : `value="${esc(o.value)}" placeholder="${esc(t('pv.optional'))}"`}>`).join('')}
+      ${x.switch ? `<label class="row" style="margin-top:14px"><input type="checkbox" class="sw" name="on"${x.switch.on || x.missing.length ? ' checked' : ''}> ${esc(t('pv.use'))}</label>` : ''}`,
+    async (fd) => {
+      const options = {}; x.options.forEach((o) => { options[o.key] = fd.get('opt:' + o.key); });
+      const r = await api('/api/admin/infra', {op: 'provider_save', id: x.id, url: x.endpoint.fixed ? undefined : fd.get('url'), key: fd.get('key') || undefined, options, on: x.switch ? fd.get('on') === 'on' : undefined, test: true});
+      const tr = r.test || {}; toast(tr.ok ? t('pv.saved_ok', lbl(x.label)) : tr.ok === false ? t('pv.saved_ng', lbl(x.label), tr.error || '') : t('common.saved')); showInfra(r);
+    });
+  pane.querySelectorAll('[data-pv-edit]').forEach((b) => b.onclick = () => provDialog(PV[b.dataset.pvEdit]));
+  pane.querySelectorAll('[data-pv-sw]').forEach((el) => el.onchange = () => post({op: 'provider_save', id: el.dataset.pvSw, on: el.checked}));
+  pane.querySelectorAll('[data-pv-del]').forEach((b) => b.onclick = () => { const c = d.catalog.find((x) => x.id === b.dataset.pvDel); if (confirm(t(c.kind === 'image' ? 'pv.confirm_remove_image' : 'pv.confirm_remove', lbl(c.label)))) post({op: 'provider_remove', id: c.id}); });
+  const addDialog = () => {                                             // 供給元を足す：種類を選ぶ → その場で接続の設定へ
+    openDialog(t('pv.add'), `<p class="small muted" style="margin:0 0 10px">${esc(t('pv.add_hint'))}</p><div class="picks">${d.catalog.filter((c) => !c.added && c.kind !== 'machine').map((c, i) => `<label class="pick"><input type="radio" name="id" value="${esc(c.id)}"${i ? '' : ' checked'}>
+        <span class="pvicon"><i class="ic ic-${c.kind === 'image' ? 'image' : c.kind === 'measure' ? 'gauge' : 'zap'}"></i></span><span class="pvt"><b>${esc(lbl(c.label))}</b><span class="small muted">${esc(t('pv.kind.' + c.kind))}${c.note ? ' · ' + esc(lbl(c.note)) : ''}</span></span></label>`).join('')}</div>`,
+      async (fd) => { const id = fd.get('id'), r = await api('/api/admin/infra', {op: 'provider_add', id}); await showInfra(r);
+        setTimeout(() => { const b = id === 'openai_image' ? document.getElementById('img-edit') : document.querySelector(`[data-pv-edit="${id}"]`); if (b) b.click(); }, 60); });
+    document.getElementById('dlg-ok').textContent = t('pv.next');
+  };
+  document.getElementById('img-edit') && (document.getElementById('img-edit').onclick = () => {
+    openDialog('OpenAI Images', `
+      ${IMG.accounts.length ? `<label class="f">${esc(t('img.account'))}</label><select name="account" id="img-acc">${IMG.accounts.map((a) => `<option value="${esc(a.id)}"${a.id === IMG.account ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
+        <label class="f">${esc(t('pv.endpoint'))}</label><input id="img-ep" class="mono" readonly><div class="hint">${esc(t('img.endpoint_hint'))}</div>` : `<div class="need"><i class="ic ic-triangle-alert"></i><span>${esc(t('img.no_account'))}</span><button type="button" class="sm" id="img-go-ai">${esc(t('img.go_ai'))}</button></div>`}
+      <label class="f">${esc(t('img.model'))}</label><select name="model" class="mono">${IMG.models.map((m) => `<option${m === IMG.model ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>
+      <div class="small muted" style="margin-top:8px">${esc(t('img.usd_moved', usd(IMG.usd || 0)))}</div>`,
+      async (fd) => { const r = await api('/api/admin/infra', {op: 'image_set', engine: 'openai', account: fd.get('account'), model: fd.get('model')}); toast(t('common.saved')); showInfra(r); });
+    const g = document.getElementById('img-go-ai'); if (g) g.onclick = () => { document.getElementById('dlg').close(); go('infra'); };
+    const sel = document.getElementById('img-acc'), ep = document.getElementById('img-ep');   // 端点は選んだ OpenAI の口座のもの（口座の base_url。空なら OpenAI の既定）
+    const showEp = () => { const a = IMG.accounts.find((x) => x.id === sel.value); ep.value = a ? a.endpoint + (a.endpoint_default ? '  (' + t('common.default') + ')' : '') : ''; };
+    if (sel) { sel.onchange = showEp; showEp(); }
+  });
+  ['pv-add', 'pv-add-empty'].forEach((id) => { const b = document.getElementById(id); if (b) b.onclick = addDialog; });
+  pane.querySelectorAll('[data-pv-test]').forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    try { const r = await api('/api/admin/infra', {op: 'provider_test', id: b.dataset.pvTest}), x = PV[b.dataset.pvTest]; toast(r.test.ok ? t('pv.test_ok', lbl(x.label)) : r.test.ok === false ? `${lbl(x.label)}: ${sv(r.test.error)}` : t('pv.test_unknown')); }
+    catch (e) { toast(e.message); } finally { b.disabled = false; }
+  });
+  pane.querySelectorAll('[data-val]').forEach((b) => b.onclick = () => valDialog(b.dataset.val));
+  pane.querySelectorAll('[data-val-reset]').forEach((b) => b.onclick = () => post({op: 'value_reset', key: b.dataset.valReset}));
+  showAI(null, 'accounts');
+}
+
+// ---- tabs ----------------------------------------------------------
+// ---- フレームワーク----
+const svLines = (e) => String(e.raw || e.message || '').split('\n').map((x) => sv(x)).join('\n');   // サーバーの複数行の理由を 1 行ずつ訳す
+async function showFrameworks(state) {
+  const d = state || await api('/api/admin/frameworks');
+  const lines = (arr) => arr.map((x) => `<div>${esc(sv(x))}</div>`).join('');
+  const stateCell = (f) => f.shadowed ? `<span class="badge warn">${esc(t('fw.state.shadowed'))}</span>`
+    : f.too_new ? `<span class="badge warn">${esc(t('fw.state.too_new'))}</span>`
+    : f.problems.length ? `<span class="badge ng">${esc(t('fw.state.problems'))}</span><div class="small muted fw-why">${lines(f.problems)}</div>`
+    : f.unready.length ? `<span class="badge warn">${esc(t('fw.state.unready'))}</span><div class="small muted fw-why">${lines(f.unready)}</div>`
+    : `<span class="badge ok">${esc(t('fw.state.ok'))}</span>`;
+  const rows = d.items.map((f) => `<tr><td style="min-width:200px"><b>${esc(f.title)}</b> <span class="badge">${esc(t(f.added ? 'fw.badge.added' : 'fw.badge.builtin'))}</span>${f.hidden && !f.shadowed ? ` <span class="badge">${esc(t('fw.badge.hidden'))}</span>` : ''}
+      <div class="mono small muted">${esc(f.id)}</div>${f.added && f.by_name ? `<div class="small muted">${esc(t('fw.by', f.by_name, f.at))}</div>` : ''}${f.added && f.note ? `<div class="small muted">${esc(f.note)}</div>` : ''}</td>
+    <td class="small hide-sm">${f.steps ? `<div>${esc(t('fw.steps', f.steps))}</div><div class="muted">${esc(t('fw.engines', f.engines.join('・')))}</div><div class="muted">${esc(t('fw.models', f.models.map((m) => m || t('fw.model_default')).join(' / ')))}</div>` : ''}</td>
+    <td class="small">${stateCell(f)}</td>
+    <td class="acts"><div class="row">${f.shadowed ? '' : `<a class="btn sm ghost" href="/api/admin/frameworks/export?id=${encodeURIComponent(f.id)}" download title="${esc(t('fw.export'))}"><i class="ic ic-download"></i>${esc(t('fw.export'))}</a>`}
+      ${!f.shadowed ? `<button class="sm ghost" data-fw-hide="${esc(f.id)}" data-hidden="${f.hidden ? 1 : 0}" data-title="${esc(f.title)}">${esc(t(f.hidden ? 'fw.show' : 'fw.hide'))}</button>` : ''}</div></td></tr>`).join('');
+  const stdRow = `<tr><td style="min-width:200px"><b>${esc(t('fw.standard'))}</b> <span class="badge">${esc(t('fw.badge.builtin'))}</span>${d.standard_hidden ? ` <span class="badge">${esc(t('fw.badge.hidden'))}</span>` : ''}<div class="small muted">${esc(t('fw.standard_hint'))}</div></td>
+    <td class="small hide-sm"></td><td class="small"></td>
+    <td class="acts"><div class="row"><button class="sm ghost" data-fw-hide="${esc(d.standard)}" data-hidden="${d.standard_hidden ? 1 : 0}" data-title="${esc(t('fw.standard'))}">${esc(t(d.standard_hidden ? 'fw.show' : 'fw.hide'))}</button></div></td></tr>`;   // 作り始める欄の「標準（今の全自動）」も隠せる
+  pane.innerHTML = `<div class="toolbar"><span class="small muted">${esc(t('fw.hint'))}</span><span class="sp"></span><button class="primary" id="fw-add"><i class="ic ic-upload"></i>${esc(t('fw.add'))}</button></div>
+    <div class="card" style="padding-top:12px;padding-bottom:12px"><div class="table-wrap"><table><thead><tr><th>${esc(t('fw.col.name'))}</th><th class="hide-sm">${esc(t('fw.col.content'))}</th><th>${esc(t('fw.col.state'))}</th><th class="acts"></th></tr></thead>
+    <tbody>${stdRow}${rows}</tbody></table></div></div>`;
+  document.getElementById('fw-add').onclick = () => {
+    openDialog(t('fw.d.title'), `
+      <label class="f">${esc(t('fw.d.zip'))}</label><input name="zip" type="file" accept=".zip,application/zip" required><p class="small muted">${esc(t('fw.d.zip_hint'))}</p>
+      <label class="f">${esc(t('fw.d.name'))}</label><input name="name" required maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" autocomplete="off"><p class="small muted">${esc(t('fw.d.name_hint'))}</p>
+      <label class="f">${esc(t('fw.d.title_name'))}</label><input name="title" maxlength="40"><p class="small muted">${esc(t('fw.d.title_hint'))}</p>
+      <label class="f">${esc(t('fw.d.note'))}</label><input name="note" maxlength="200">`,
+      async (fd) => {
+        const file = fd.get('zip');
+        if (!file || !file.size) throw new Error(t('fw.d.no_file'));
+        const u8 = new Uint8Array(await file.arrayBuffer()); let bin = '';
+        for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+        let r;
+        try { r = await api('/api/admin/frameworks', {op: 'add', name: fd.get('name'), title: fd.get('title'), note: fd.get('note'), zip_b64: btoa(bin)}); }
+        catch (e) { throw new Error(svLines(e)); }
+        const it = r.items.find((x) => x.id === r.added.id) || {title: r.added.id};
+        toast(r.added.unready.length ? t('fw.added_unready', it.title, r.added.unready.map((x) => sv(x)).join(' / ')) : t('fw.added', it.title));
+        showFrameworks(r);
+      }, {ok: t('fw.d.ok')});
+    document.getElementById('dlg-err').style.whiteSpace = 'pre-line';   // 規格に合わない所は 1 行ずつ
+  };
+  pane.querySelectorAll('[data-fw-hide]').forEach((b) => b.onclick = async () => {
+    const hide = b.dataset.hidden !== '1';
+    if (hide && !confirm(t('fw.hide_confirm', b.dataset.title))) return;
+    try { showFrameworks(await api('/api/admin/frameworks', {op: hide ? 'hide' : 'show', id: b.dataset.fwHide})); } catch (e) { toast(e.message); }
+  });
+}
+
+const TABS = {users: showUsers, invites: showInvites, usage: () => showUsage(), ai: () => showAssign(), assign: () => showAssign(), fw: () => showFrameworks(), infra: () => showInfra(), settings: showSettings};
+async function go(tab) {
+  if (!TABS[tab]) tab = 'users';
+  document.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+  history.replaceState(null, '', '#' + tab);
+  document.getElementById('page-title').textContent = t('admin.tab.' + tab);
+  try { await TABS[tab](); } catch (e) { pane.innerHTML = `<div class="card msg err">${esc(e.status === 403 ? t('admin.forbidden') : t('common.load_failed') + ': ' + e.message)}</div>`; }
+}
+document.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => go(b.dataset.tab));
+addEventListener('hashchange', () => { const k = location.hash.slice(1); if (TABS[k] && document.querySelector(`[data-tab="${k}"]`).getAttribute('aria-selected') !== 'true') go(k); });
+(async () => {
+  try { const m = await api('/api/me'); ME = m.me; document.getElementById('noauth').style.display = m.auth ? 'none' : ''; } catch (e) {}
+  go(location.hash.slice(1));
+})();
+</script>
+</body>
+</html>

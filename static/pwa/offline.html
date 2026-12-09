@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Motto Studio</title>
+<style>
+  :root { color-scheme:dark; --bg:#0c0c0e; --fg:#e8e8ec; --muted:#8a8a94; --fill:#c6f135; }
+  
+  body { margin:0; min-height:100dvh; display:grid; place-items:center; background:var(--bg); color:var(--fg); font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans","Segoe UI",system-ui,sans-serif; text-align:center; padding:24px; }
+  img { width:72px; height:72px; border-radius:18px; }
+  h1 { font-size:20px; margin:18px 0 6px; letter-spacing:-.01em; } p { margin:0 0 20px; color:var(--muted); }
+  button { min-height:44px; padding:0 22px; border:0; border-radius:10px; background:var(--fill); color:#0c0c0e; font:inherit; font-weight:600; cursor:pointer; }
+</style>
+</head>
+<body>
+<main>
+  <img src="/pwa/icon-192.png" alt="">
+  <h1 id="t">サーバーにつながりません</h1>
+  <p id="p">通信の状態を確かめて、もう一度お試しください。</p>
+  <button id="b" onclick="location.reload()">もう一度読み込む</button>
+</main>
+</body>
+</html>

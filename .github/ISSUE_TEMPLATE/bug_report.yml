@@ -1,0 +1,35 @@
+name: 不具合報告 / Bug report
+description: 期待どおりに動かないときはこちら / Something is not working as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 何が起きたか / What happened
+      description: エラーメッセージがあれば貼ってください（API キーは消してください） / Paste error messages, with API keys removed
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現手順 / Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期待した動作 / Expected behavior
+  - type: input
+    id: version
+    attributes:
+      label: バージョン / Version
+      description: リリース番号またはコミット / Release or commit
+  - type: input
+    id: env
+    attributes:
+      label: 環境 / Environment
+      description: OS、ランタイム、使っている API（APIRouter / 公式 API など） / OS, runtime, API provider

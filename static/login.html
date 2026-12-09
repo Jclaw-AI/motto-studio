@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0c0e">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/pwa/icon-192.png">
+<link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Motto Studio">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script>if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });</script>
+<title>Motto Studio — ログイン</title>
+<script src="/static/v2/locales.js"></script>
+<script src="/static/v2/pages.js"></script>   <!-- 新規登録の文 -->
+<script src="/static/v2/theme.js"></script>
+<link rel="stylesheet" href="/static/v2/theme.css">
+<style>
+  /* 色・文字は /static/v2/theme.css */
+  * { box-sizing:border-box; }
+  body::before { content:""; position:fixed; inset:0; z-index:-1; background:radial-gradient(50% 45% at 50% 20%, var(--brand-glow), transparent 70%), radial-gradient(var(--grid-dot) 1px, transparent 1px) 0 0 / 18px 18px; pointer-events:none; }
+  .mark { display:block; width:52px; height:52px; border-radius:15px; margin:0 0 16px; background:url(/pwa/icon-192.png) center / cover; box-shadow:0 10px 24px -8px var(--brand-glow); }
+  body { margin:0; min-height:100vh; min-height:100dvh; display:grid; place-items:center; background:var(--bg); color:var(--fg); font-family:var(--font); -webkit-font-smoothing:antialiased; }
+  .card { width:min(92vw, 380px); background:var(--panel); border:1px solid var(--line); border-radius:var(--radius-l); padding:30px 26px 24px; box-shadow:var(--shadow); }
+  h1 { margin:0 0 4px; font-size:28px; font-weight:700; letter-spacing:-.01em; } h1 span { display:block; color:var(--muted); font-weight:400; font-size:14px; margin-top:4px; }
+  p { margin:14px 0 16px; color:var(--muted); font-size:13px; }
+  label { display:block; font-size:12px; color:var(--muted); font-weight:500; margin:12px 0 5px; }
+  input { width:100%; min-height:44px; padding:10px 12px; border-radius:var(--radius-s); border:1px solid var(--line2); background:var(--field); color:var(--fg); font:inherit; font-size:16px; }
+  input:focus { outline:none; box-shadow:var(--ring); border-color:var(--accent); }
+  button { width:100%; min-height:44px; margin-top:20px; padding:11px; border:0; border-radius:var(--radius-s); background:var(--accent-fill); color:var(--on-accent); font:inherit; font-size:16px; font-weight:600; cursor:pointer; }
+  button:hover { background:var(--accent-h); } button:focus-visible { outline:none; box-shadow:var(--ring); }
+  button:disabled { opacity:.4; cursor:default; }
+  .err { color:var(--ng); font-size:13px; min-height:18px; margin-top:10px; }
+  .hint { color:var(--muted); font-size:12px; margin-top:4px; }
+  .switch { display:block; margin-top:14px; text-align:center; font-size:13px; color:var(--accent); }
+  .reg { margin:14px 0 0; font-size:13px; } .reg a { color:var(--accent); }
+</style>
+</head>
+<body>
+  <form class="card" id="f" autocomplete="on">
+    <span class="mark" aria-hidden="true"></span>
+    <h1>Motto Studio<span>AI ドラマ制作ツール</span></h1>
+    <div id="pwbox">
+    <p>ユーザー名とパスワードでログインしてください。</p>
+    <label for="id">ユーザー名</label>
+    <input id="id" name="username" autocomplete="username" autofocus required>
+    <label for="pw">パスワード</label>
+    <input id="pw" name="password" type="password" autocomplete="current-password" required>
+    <button id="go" type="submit">ログイン</button>
+    <div class="err" id="err"></div>
+    </div>
+    <a href="#" id="to-signup" class="switch notr" style="display:none"></a>   <!-- 新規登録（設定 auth.signup が off でないとき） -->
+  </form>
+  <form class="card notr" id="sf" autocomplete="on" style="display:none">   <!-- 新規登録 -->
+    <span class="mark" aria-hidden="true"></span>
+    <h1>Motto Studio<span id="sf-sub"></span></h1>
+    <label for="s-invite" id="l-invite"></label>
+    <input id="s-invite" name="invite" autocomplete="off">
+    <label for="s-id" id="l-id"></label>
+    <input id="s-id" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required minlength="2" maxlength="32" pattern="[A-Za-z][A-Za-z0-9_]*">
+    <div class="hint" id="h-id"></div>
+    <label for="s-name" id="l-name"></label>
+    <input id="s-name" name="name" autocomplete="name" maxlength="60">
+    <label for="s-pw" id="l-pw"></label>
+    <input id="s-pw" name="password" type="password" autocomplete="new-password" minlength="8" required>
+    <button id="s-go" type="submit"></button>
+    <div class="err" id="s-err"></div>
+    <a href="#" id="to-login" class="switch"></a>
+  </form>
+<script>
+  const f = document.getElementById('f'), err = document.getElementById('err'), go = document.getElementById('go');
+  f.onsubmit = async (e) => {
+    e.preventDefault(); err.textContent = ''; go.disabled = true;
+    try {
+      const res = await fetch('/api/login', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:document.getElementById('id').value.trim(), password:document.getElementById('pw').value})});
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || 'ログインできませんでした');
+      location.href = '/';
+    } catch (e2) { err.textContent = e2.message; go.disabled = false; }
+  };
+
+  // ---- 新規登録 ----
+  (async () => {
+    const t = V2.t, sf = document.getElementById('sf'), toS = document.getElementById('to-signup');
+    let info = {mode: 'off'};
+    try { info = await (await fetch('/api/signup')).json(); } catch (x) {}
+    if (!info.auth || info.mode === 'off') return;
+    const inv = new URLSearchParams(location.search).get('invite') || '';
+    const set = (id, k) => { document.getElementById(id).textContent = t(k); };
+    set('sf-sub', 'su.title'); set('l-invite', info.mode === 'invite' ? 'su.invite' : 'su.invite_opt'); set('l-id', 'users.username'); set('h-id', 'su.id_hint');
+    set('l-name', 'users.display_name'); set('l-pw', 'users.password'); set('s-go', 'su.submit'); set('to-login', 'su.to_login');
+    document.getElementById('s-invite').required = info.mode === 'invite';
+    document.getElementById('s-invite').value = inv;
+    toS.textContent = t('su.to_signup'); toS.style.display = '';
+    const show = (signup) => { f.style.display = signup ? 'none' : ''; sf.style.display = signup ? '' : 'none'; (signup ? document.getElementById(inv ? 's-id' : 's-invite') : document.getElementById('id')).focus(); };
+    toS.onclick = (e) => { e.preventDefault(); show(true); };
+    document.getElementById('to-login').onclick = (e) => { e.preventDefault(); show(false); };
+    if (inv) show(true);
+    sf.onsubmit = async (e) => {
+      e.preventDefault();
+      const err = document.getElementById('s-err'), go2 = document.getElementById('s-go'); err.textContent = ''; go2.disabled = true;
+      const v = (id) => document.getElementById(id).value.trim();
+      try {
+        const res = await fetch('/api/signup', {method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({invite: v('s-invite'), id: v('s-id').toLowerCase(), name: v('s-name'), password: document.getElementById('s-pw').value})});
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(d.error || t('su.failed'));
+        location.href = '/';
+      } catch (e2) { err.textContent = e2.message; go2.disabled = false; }
+    };
+  })();
+</script>
+</body>
+</html>

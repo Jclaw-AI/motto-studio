@@ -1,0 +1,615 @@
+{
+ "spec": 1,
+ "name": "Spine",
+ "tool": "GPT-6.2 Sol･medium",
+ "version": "11.1",
+ "date": "2026-12-08",
+ "engine": "h3",
+ "engines": [
+  "h3",
+  "kling",
+  "seedance"
+ ],
+ "source": "Spine v7.1（gpt-6.1-sol_v7.1）の写し。段・依頼文・編集の設定は同じで、全段と会話の言語モデルだけ GPT-6.1 Terra・medium に変えた版",
+ "note": "人物・舞台・小道具の表に、復刻で入れた決まりを入れた（全ルート）：背景にいるだけの大勢の人は舞台の背景の人に書く・映る字と状態を書く・今の日本でない世界の服は華やかに・作品の国の物として書く。大人の人物は少し色気のある見た目と衣装に（未成年は除く）",
+ "previous": "spine-terra_v11.0",
+ "changes": [
+  "段 A の依頼文を変えた",
+  "段 X の依頼文を変えた"
+ ],
+ "steps": [
+  {
+   "id": "G",
+   "name": "ジャンル",
+   "scope": "series",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "構想",
+     "from": "concept"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "ST",
+   "name": "設定のくじ",
+   "scope": "series",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "構想",
+     "from": "concept"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   },
+   "pick": true
+  },
+  {
+   "id": "PD",
+   "name": "企画",
+   "scope": "series",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "構想",
+     "from": "concept"
+    },
+    {
+     "label": "設定",
+     "from": "ST"
+    },
+    {
+     "label": "ジャンル",
+     "from": "G"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "PC",
+   "name": "企画への意見",
+   "scope": "series",
+   "route": "judge",
+   "inputs": [
+    {
+     "label": "ジャンル",
+     "from": "G"
+    },
+    {
+     "label": "企画",
+     "from": "PD"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "PF",
+   "name": "企画の直し",
+   "scope": "series",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "構想",
+     "from": "concept"
+    },
+    {
+     "label": "意見",
+     "from": "PC"
+    },
+    {
+     "label": "企画",
+     "from": "PD"
+    },
+    {
+     "label": "ジャンル",
+     "from": "G"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "NV",
+   "name": "原作",
+   "scope": "series",
+   "output": "novel",
+   "each": "chapter",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "企画",
+     "from": "PF"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "A",
+   "name": "設計",
+   "scope": "series",
+   "output": "episodes",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "原作",
+     "from": "novel"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   },
+   "bgm": true
+  },
+  {
+   "id": "RA",
+   "name": "設計（復刻）",
+   "scope": "series",
+   "output": "episodes",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "原作",
+     "from": "novel"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   },
+   "bgm": true
+  },
+  {
+   "id": "S",
+   "name": "場面の骨組み",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "設計",
+     "from": "A"
+    },
+    {
+     "label": "原作",
+     "from": "novel_ep"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "K",
+   "name": "骨組みへの意見",
+   "route": "judge",
+   "inputs": [
+    {
+     "label": "骨組み",
+     "from": "S"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "B",
+   "name": "脚本",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "骨組み",
+     "from": "S"
+    },
+    {
+     "label": "骨組みへの意見",
+     "from": "K"
+    },
+    {
+     "label": "設計",
+     "from": "A"
+    },
+    {
+     "label": "原作",
+     "from": "novel_ep"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "C",
+   "name": "視聴者役の意見",
+   "route": "judge",
+   "inputs": [
+    {
+     "label": "脚本",
+     "from": "B"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "R",
+   "name": "直し",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "脚本",
+     "from": "B"
+    },
+    {
+     "label": "意見",
+     "from": "C"
+    },
+    {
+     "label": "骨組み",
+     "from": "S"
+    },
+    {
+     "label": "設計",
+     "from": "A"
+    },
+    {
+     "label": "原作",
+     "from": "novel_ep"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "RB",
+   "name": "脚本（復刻）",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "設計",
+     "from": "RA"
+    },
+    {
+     "label": "原作",
+     "from": "novel_ep"
+    },
+    {
+     "label": "原作のカット表",
+     "from": "original_shots"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "X",
+   "name": "人物・舞台・小道具の表",
+   "output": "assets",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "脚本",
+     "from": "R"
+    },
+    {
+     "label": "設計",
+     "from": "A"
+    },
+    {
+     "label": "今ある素材",
+     "from": "assets"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   },
+   "fix": true,
+   "cast": {
+    "count": 4,
+    "model": {
+     "provider": "openai",
+     "model": "gpt-6.1-terra",
+     "effort": "medium"
+    }
+   }
+  },
+  {
+   "id": "V1",
+   "name": "ビート表",
+   "output": "beats",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "脚本",
+     "from": "R"
+    },
+    {
+     "label": "設計",
+     "from": "A"
+    }
+   ],
+   "variants": [
+    "kling",
+    "seedance"
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "RV",
+   "name": "ビート表（復刻）",
+   "output": "beats",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "脚本",
+     "from": "RB"
+    },
+    {
+     "label": "設計",
+     "from": "RA"
+    },
+    {
+     "label": "原作のカット表",
+     "from": "original_shots"
+    }
+   ],
+   "variants": [
+    "seedance"
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "FILL",
+   "name": "セリフの演技の欄",
+   "output": "acting",
+   "route": "assist.script",
+   "inputs": [],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "V2",
+   "name": "生成プロンプト",
+   "output": "prompts",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "ビート表",
+     "from": "V1"
+    }
+   ],
+   "variants": [
+    "kling",
+    "seedance"
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "E",
+   "name": "編集",
+   "output": "edit",
+   "route": "assist.script",
+   "inputs": [
+    {
+     "label": "脚本",
+     "from": "R"
+    },
+    {
+     "label": "設計",
+     "from": "A"
+    }
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "Q",
+   "name": "審査",
+   "scope": "version",
+   "output": "review",
+   "stage": "video",
+   "route": "assist.review",
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.1-terra",
+    "effort": "medium"
+   },
+   "inputs": []
+  },
+  {
+   "id": "QF",
+   "name": "プロンプトの点検",
+   "scope": "version",
+   "output": "prompt_fix",
+   "stage": "video",
+   "route": "assist.script",
+   "inputs": [],
+   "variants": [
+    "kling",
+    "seedance"
+   ],
+   "model": {
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "effort": "medium"
+   }
+  }
+ ],
+ "edit": {
+  "bgm_vol": "lowmid"
+ },
+ "chat": {
+  "model": {
+   "provider": "openai",
+   "model": "gpt-6.2-sol",
+   "effort": "medium"
+  }
+ },
+ "voice": {
+  "samples": true
+ },
+ "styles": [
+  "star"
+ ],
+ "routes": {
+  "main": {
+   "name": "構想から・原作から",
+   "steps": [
+    "G",
+    "ST",
+    "PD",
+    "PC",
+    "PF",
+    "NV",
+    "A",
+    "S",
+    "K",
+    "B",
+    "C",
+    "R",
+    "X",
+    "V1",
+    "FILL",
+    "V2",
+    "E",
+    "Q",
+    "QF"
+   ]
+  },
+  "remake": {
+   "name": "復刻",
+   "steps": [
+    "RA",
+    "RB",
+    "X",
+    "RV",
+    "FILL",
+    "V2",
+    "E",
+    "Q",
+    "QF"
+   ],
+   "use": {
+    "A": "RA",
+    "R": "RB",
+    "V1": "RV"
+   },
+   "limits": {
+    "cut_len": {
+     "短い": 1.0
+    },
+    "size_min": {
+     "大寄り": 1.0,
+     "手元": 1.0,
+     "寄り": 1.0,
+     "胸から上": 1.0,
+     "腰から上": 1.5,
+     "全身": 2.0,
+     "引き": 2.0
+    },
+    "speech": {
+     "rate": 7.5,
+     "pad": 0.2
+    },
+    "cut_add": {
+     "普通": 0.0
+    },
+    "act_sec": 0.0
+   },
+   "render": {
+    "dialogue": "script"
+   }
+  }
+ },
+ "picks": {
+  "genres_max": 2,
+  "genres": [
+   {
+    "name": "スカッと",
+    "note": "正体を隠した主人公が人前で見下され、本当の姿が知れる／裏切った配偶者や恋人に、自分の力で報いを受けさせる／職場で見下された主人公が、腕ひとつで認められていく"
+   },
+   {
+    "name": "溺愛・結婚",
+    "note": "捨てられた主人公を、もっと強い相手が選ぶ／契約結婚・急な結婚で、恋があとから来る／冷たいと恐れられる相手が、主人公にだけ甘い"
+   },
+   {
+    "name": "家族",
+    "note": "実家でひいきされず育った主人公が、居場所を取り戻すか縁を切る／子や嫁に軽く扱われる親・祖父母が、実は頼られる人だった／幼い子どもが、離れていた親や家族を結び直す"
+   },
+   {
+    "name": "親切が報われる",
+    "note": "貧しいふりをした人に、ただ一人親切にした主人公が報われる"
+   },
+   {
+    "name": "やり直し",
+    "note": "人生をやり直す（過去に戻る・生まれ変わる）"
+   }
+  ],
+  "targets": [
+   "全年代",
+   "若い世代",
+   "大人",
+   "シニア"
+  ]
+ }
+}

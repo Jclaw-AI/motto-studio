@@ -1,0 +1,16 @@
+# 使い方：cp .env.example .env（キーを書く）→ docker compose up -d → http://localhost:8770/
+services:
+  motto-studio:
+    build: .
+    image: motto-studio
+    env_file: .env
+    environment:
+      MOTTO_SERVE_ARGS: ${MOTTO_SERVE_ARGS:---mock}
+    ports:
+      - "${MOTTO_BIND:-127.0.0.1}:${MOTTO_HOST_PORT:-8770}:8770"
+    volumes:
+      - motto-data:/data
+    restart: unless-stopped
+
+volumes:
+  motto-data:

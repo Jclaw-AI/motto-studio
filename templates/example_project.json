@@ -1,0 +1,386 @@
+{
+  "schema_version": 1,
+  "slug": "demo",
+  "title_ja": "防犯カメラは見ていた",
+  "concept_ja": "深夜のコンビニでカスハラ客に怒鳴られる新人店員。店長が防犯カメラの映像で客を黙らせるスカッと系。",
+  "logline_ja": "理不尽に怒鳴られた新人店員を、店長が防犯カメラの証拠で静かに救う。",
+  "promise_ja": "怒鳴られっぱなしの新人が、最後の 10 秒で店長の一手により報われる痛快さ。",
+  "synopsis_ja": "深夜のコンビニ。新人店員ミサキは中年客に理不尽に怒鳴られ、スマホで晒すと脅される。店長が奥から現れ、防犯カメラの映像を見せて客を黙らせる。",
+  "world_ja": "",
+  "created_at": "2026-09-04T00:00:00",
+  "updated_at": "2026-09-04T00:00:00",
+  "settings": {
+    "aspect_ratio": "9:16",
+    "cut_seconds": 8,
+    "resolution": "480p",
+    "video_model": "seedance20fast",
+    "image_model": "openai_image",
+    "telop": true,
+    "fps": 30,
+    "width": 1080,
+    "height": 1920,
+    "budget_usd": 60,
+    "safety_tolerance": 4,
+    "bgm": {
+      "path": null,
+      "volume_db": -18,
+      "fade_sec": 2
+    },
+    "target_seconds": 60,
+    "board_continuity": true,
+    "episode_mode": "single",
+    "language": "ja",
+    "age_rating": "all",
+    "genres": [
+      "スカッと"
+    ],
+    "tropes": [
+      "証拠映像で決着",
+      "因果応報"
+    ],
+    "tropes_note_ja": "",
+    "assist_model": "",
+    "assist_effort": "",
+    "prompt_language": "ja"
+  },
+  "style": {
+    "art_style": "cinematic",
+    "visual_en": "Photorealistic vertical film still from a Japanese short drama, cinematic, shallow depth of field, 35mm lens, natural color grading.",
+    "negative_en": "Single image only: one photograph, one moment, full-bleed, no grid, no panels, no collage, no split screen, no comic layout, no multi-panel layout, no multiple views, no borders, no character sheet layout. No on-screen text, no subtitles, no captions, no logos, no watermarks, no readable signage. No extra people beyond those described, no extra background staff or passers-by, no duplicated characters, no deformed hands or faces, no lens flare, no light spots or glare on faces, no anime or illustration style, no blur, no low resolution."
+  },
+  "episodes": [
+    {
+      "id": "ep1",
+      "n": 1,
+      "title_ja": "防犯カメラは見ていた",
+      "summary_ja": "カスハラ客に怒鳴られる新人店員を、店長が防犯カメラの証拠で救う。",
+      "script_md": "",
+      "scenes": [
+        {
+          "id": "s1",
+          "location": "深夜のコンビニ・レジ",
+          "setting": "INT NIGHT",
+          "title": "理不尽な怒鳴り声",
+          "cast": [
+            "カスハラ客",
+            "ミサキ"
+          ],
+          "story": "中年客がカウンターを叩き、新人店員のミサキに怒鳴る。ミサキはうつむいて震える。",
+          "lines": [
+            {
+              "kind": "action",
+              "text": "深夜のコンビニ。客がカウンターを叩く。",
+              "sec": 2
+            },
+            {
+              "kind": "line",
+              "char": "カスハラ客",
+              "direction": "身を乗り出して",
+              "text": "教育どうなってんだ！",
+              "sec": 3
+            },
+            {
+              "kind": "action",
+              "text": "ミサキはうつむき、肩が震える。",
+              "sec": 2
+            },
+            {
+              "kind": "line",
+              "char": "カスハラ客",
+              "direction": "スマホを構えて",
+              "text": "SNSに晒すぞ",
+              "sec": 3
+            },
+            {
+              "kind": "line",
+              "char": "テロップ",
+              "direction": "",
+              "text": "誰も、止められなかった。",
+              "sec": 3
+            }
+          ],
+          "shot_breaks": [
+            3
+          ]
+        },
+        {
+          "id": "s2",
+          "location": "深夜のコンビニ・レジ",
+          "setting": "INT NIGHT",
+          "title": "店長の一手",
+          "cast": [
+            "店長",
+            "カスハラ客",
+            "ミサキ"
+          ],
+          "story": "奥から店長が現れ、防犯カメラの映像が映るタブレットを客の前に掲げる。客の表情が崩れる。",
+          "lines": [
+            {
+              "kind": "action",
+              "text": "奥から店長が静かに歩み出て、タブレットを客の顔の前に掲げる。",
+              "sec": 4
+            },
+            {
+              "kind": "line",
+              "char": "カスハラ客",
+              "direction": "言葉に詰まって",
+              "text": "……なんだよ、それ",
+              "sec": 3
+            },
+            {
+              "kind": "line",
+              "char": "テロップ",
+              "direction": "",
+              "text": "「こちらも、上げますけど。」",
+              "sec": 4
+            }
+          ],
+          "shot_breaks": []
+        }
+      ]
+    }
+  ],
+  "assets": {
+    "characters": [
+      {
+        "id": "misaki",
+        "name_ja": "ミサキ",
+        "role_ja": "新人店員",
+        "description_en": "a young Japanese woman in her early 20s with a short bob haircut, wearing a blue-striped convenience store uniform, timid but earnest",
+        "voice_en": "soft, slightly nervous young female Japanese voice",
+        "images": [],
+        "primary": 0,
+        "status": "pending",
+        "error": null,
+        "appearance_ja": "20 代前半、ショートボブ、青いストライプのコンビニ制服。小柄で気弱そう",
+        "personality_ja": "真面目で気が弱いが、芯は強い",
+        "name_en": "Misaki"
+      },
+      {
+        "id": "customer",
+        "name_ja": "カスハラ客",
+        "role_ja": "中年の男性客",
+        "description_en": "an angry Japanese man in his 50s in a worn grey jacket, unshaven, with a loud aggressive manner",
+        "voice_en": "loud, gruff middle-aged male Japanese voice",
+        "images": [],
+        "primary": 0,
+        "status": "pending",
+        "error": null,
+        "appearance_ja": "50 代、くたびれたグレーのジャケット、無精ひげ",
+        "personality_ja": "短気で横柄。自分より弱い相手にだけ強い",
+        "name_en": "The customer"
+      }
+    ],
+    "locations": [
+      {
+        "id": "store",
+        "name_ja": "深夜のコンビニ",
+        "description_en": "the interior of a Japanese convenience store at night, cool fluorescent lighting, product shelves softly out of focus, checkout counter in the foreground",
+        "images": [],
+        "primary": 0,
+        "status": "pending",
+        "error": null,
+        "extras_ja": "なし（深夜で客はいない。店員は登場人物）",
+        "extras_en": "",
+        "staging_en": "The checkout counter stands near the glass entrance door. The clerk and the manager stay behind the counter at the register; the customer stands in front of the counter in the aisle; product shelves line the back wall.",
+        "anchors": [
+          {
+            "id": "counter_in",
+            "ja": "カウンターの内側、レジの前",
+            "en": "behind the checkout counter, in front of the register"
+          },
+          {
+            "id": "counter_out",
+            "ja": "カウンターの客側",
+            "en": "on the customer side of the checkout counter"
+          },
+          {
+            "id": "aisle",
+            "ja": "レジ前の通路（列の後ろ）",
+            "en": "in the aisle a few steps behind the customer at the counter"
+          },
+          {
+            "id": "backdoor",
+            "ja": "バックヤードの戸口",
+            "en": "in the staff doorway at the back of the store"
+          },
+          {
+            "id": "door",
+            "ja": "ガラス戸のすぐ内側",
+            "en": "just inside the glass entrance doors"
+          }
+        ],
+        "appearance_ja": "深夜のコンビニ店内。白い蛍光灯、入口のガラス戸のそばにレジカウンター",
+        "name_en": "Late-night convenience store"
+      }
+    ],
+    "props": [
+      {
+        "id": "tablet",
+        "name_ja": "店長のタブレット",
+        "description_en": "a black tablet showing a paused security camera recording",
+        "images": [],
+        "primary": 0,
+        "status": "pending",
+        "error": null,
+        "appearance_ja": "黒いタブレット。防犯カメラの録画が一時停止で映っている",
+        "name_en": "Manager's tablet"
+      }
+    ]
+  },
+  "cuts": [
+    {
+      "n": 1,
+      "beat": "hook",
+      "location": "@store",
+      "characters": [
+        "@misaki",
+        "@customer"
+      ],
+      "props": [],
+      "action_ja": "深夜のコンビニのレジ。中年男性客がカウンターを叩き、新人店員に怒鳴る。",
+      "prompt_en": "At the checkout counter of @store, @customer slams his palm on the counter and leans aggressively toward @misaki, who stands behind the counter with her head lowered and shoulders tense. Handheld camera, slow push-in, tense night atmosphere.",
+      "extra_ja": "",
+      "dialogue": [
+        {
+          "char": "@customer",
+          "ja": "教育どうなってんだ！"
+        }
+      ],
+      "telop": [
+        {
+          "text": "深夜のコンビニ。入って3日目。",
+          "start": 2.5,
+          "end": 5.5,
+          "pos": "bottom"
+        }
+      ],
+      "mode": "storyboard",
+      "trim": null,
+      "board": {
+        "status": "pending",
+        "versions": [],
+        "selected": null,
+        "dirty": false
+      },
+      "video": {
+        "status": "pending",
+        "endpoint": null,
+        "request_id": null,
+        "submitted_at": null,
+        "attempts": 0,
+        "error": null,
+        "versions": [],
+        "selected": null,
+        "dirty": false
+      },
+      "seconds": 6,
+      "camera_en": "wide two-shot from the aisle at eye level, handheld, slow push-in toward the counter"
+    },
+    {
+      "n": 2,
+      "beat": "escalation",
+      "location": "@store",
+      "characters": [
+        "@misaki",
+        "@customer"
+      ],
+      "props": [],
+      "action_ja": "うつむいて震えるミサキ。男はさらに身を乗り出し、スマホのカメラを彼女に向ける。",
+      "prompt_en": "Close on @misaki trembling and looking down. @customer leans further over the counter and raises a smartphone toward her face as if recording. Shallow depth of field, cold fluorescent light, quiet dread.",
+      "extra_ja": "",
+      "dialogue": [
+        {
+          "char": "@customer",
+          "ja": "SNSに晒すぞ"
+        }
+      ],
+      "telop": [
+        {
+          "text": "誰も、止められなかった。",
+          "start": 3.5,
+          "end": 6.5,
+          "pos": "center"
+        }
+      ],
+      "mode": "storyboard",
+      "trim": null,
+      "board": {
+        "status": "pending",
+        "versions": [],
+        "selected": null,
+        "dirty": false
+      },
+      "video": {
+        "status": "pending",
+        "endpoint": null,
+        "request_id": null,
+        "submitted_at": null,
+        "attempts": 0,
+        "error": null,
+        "versions": [],
+        "selected": null,
+        "dirty": false
+      },
+      "seconds": 7,
+      "camera_en": "close-up on @misaki's face from across the counter, the customer's raised phone blurred in the foreground, shallow depth of field"
+    },
+    {
+      "n": 3,
+      "beat": "turn",
+      "location": "@store",
+      "characters": [
+        "@misaki",
+        "@customer"
+      ],
+      "props": [
+        "@tablet"
+      ],
+      "action_ja": "奥から店長が静かに歩み出て、無言でタブレットを男の顔の前に掲げる。",
+      "prompt_en": "From the back of @store a composed woman in her 40s in a neat manager uniform steps forward and calmly raises @tablet toward @customer's face. His aggressive expression collapses into shock. @misaki slowly lifts her head. Slow push-in, tense and quiet.",
+      "extra_ja": "",
+      "dialogue": [
+        {
+          "char": "@customer",
+          "ja": "……なんだよ、それ"
+        }
+      ],
+      "telop": [
+        {
+          "text": "「こちらも、上げますけど。」",
+          "start": 3,
+          "end": 7.5,
+          "pos": "bottom"
+        }
+      ],
+      "mode": "storyboard",
+      "trim": null,
+      "board": {
+        "status": "pending",
+        "versions": [],
+        "selected": null,
+        "dirty": false
+      },
+      "video": {
+        "status": "pending",
+        "endpoint": null,
+        "request_id": null,
+        "submitted_at": null,
+        "attempts": 0,
+        "error": null,
+        "versions": [],
+        "selected": null,
+        "dirty": false
+      },
+      "seconds": 10,
+      "camera_en": "over-the-shoulder from behind @customer, looking at the manager raising the tablet, slow push-in"
+    }
+  ],
+  "final": {
+    "path": null,
+    "notelop_path": null,
+    "duration": null,
+    "verified_at": null,
+    "ok": null
+  }
+}

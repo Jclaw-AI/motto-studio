@@ -1,0 +1,37 @@
+{
+  "$comment": "project.json の項目一覧（説明用。検証は motto_studio/project.py の validate() が行う）",
+  "schema_version": 1,
+  "slug": "作品名（英小文字・数字・_）。フォルダ名と一致",
+  "title_ja": "題名", "concept_ja": "構想（ユーザー入力）", "logline_ja": "ログライン（一行の要約）", "promise_ja": "大きな期待（この物語の一番の見どころ・視聴者への約束）", "synopsis_ja": "あらすじ", "world_ja": "世界観・前提メモ",
+  "episodes": [{"id": "ep1", "n": "話数（1 始まり）", "title_ja": "サブタイトル", "summary_ja": "この話のあらすじ", "script_md": "旧形式の脚本本文（新しくは書かない）", "scenes": [{"id": "s1", "location": "場所", "setting": "EXT DAY", "title": "シーンの狙い", "cast": ["name_ja"], "story": "1〜2 文", "lines": [{"kind": "line|action", "char": "name_ja（line のみ）", "direction": "ト書き", "text": "セリフ／動き", "sec": "秒", "to": "話す相手（全行に必須）：人物の name_ja／全員／独り言／画面外：名前／小道具の name_ja（物に話す）", "gaze": "視線の細部：見る／手元／そらす／遠く／後で見る（省略＝見る）", "tempo": "話す速さ：平静／速い／遅い（省略＝平静）", "tactic": "この行の戦術（ごまかす・試す・脅す…）", "shift": "true＝この行で敬語⇄タメ口・呼称が切り替わる"}], "shot_breaks": ["lines の何番目からショットを変えるか（1 ショット＝1 クリップ）"], "state": {"present": ["この場面にいる人物 id"], "knows": {"人物 id": ["この時点で知っている事実"]}, "wants": {"人物 id": "この場面で欲しいこと（一文）"}}}]}],
+  "settings": {
+    "aspect_ratio": "9:16（他は今後対応）", "episode_mode": "single（1 話完結）| multi（連続もの）", "target_seconds": "1 エピソードの尺（秒）", "language": "セリフの言語コード（ja/en/…）", "age_rating": "all | 12 | 15 | 18", "genres": ["ジャンル（日本語）"], "tropes": ["定番展開（日本語）"], "tropes_note_ja": "展開の補足", "assist_model": "AI アシストのモデル（空=既定 | sonnet | opus | fable）", "assist_effort": "AI アシストの考える深さ（空=既定 | low | medium | high | xhigh | max）", "prompt_language": "動画プロンプトの言語（en 推奨 | ja。セリフは language のまま）", "cut_seconds": "1 カットの秒数（既定 8。尺固定モデルでは無視）",
+    "resolution": "480p | 720p | 1080p", "video_model": "seedance20fast | kling30 | wan27（MOTTO_VIDEO_MODELS で足したキーも可）",
+    "image_model": "nano_banana_pro", "telop": "テロップ焼き込みの既定 ON/OFF", "fps": 30, "width": 1080, "height": 1920,
+    "budget_usd": "予算。超えると確認ダイアログ", "safety_tolerance": "1（厳しい）〜6（緩い）",
+    "bgm": {"path": "音楽ファイルの絶対パス or null", "volume_db": -18, "fade_sec": 2}
+  },
+  "style": {"art_style": "アートスタイルのキー（motto_studio/presets.py）。変えると visual_en がそのプリセットに差し替わる", "visual_en": "全プロンプトの先頭に付く画風（英語）", "negative_en": "全プロンプトの末尾に付く禁止事項"},
+  "assets": {
+    "characters": [{"id": "英小文字 id。@id で参照", "name_ja": "", "role_ja": "", "name_en": "英語名（動画プロンプトで使う。人物はローマ字）", "appearance_ja": "外見（日本語・人が読む用）", "personality_ja": "性格（人物のみ）", "description_en": "生成用の見た目（英語。全カットで逐語使用）", "voice_en": "声", "short_en": "短い呼び名（任意）",
+                    "images": [{"path": "作品フォルダからの相対パス", "upload_url": "", "upload_url_at": "", "source": "generated|uploaded|edited", "camera_en": "カメラ（英語。ショットサイズ・アングル・動き。連続するカットで変える）", "prompt_en": "", "note_ja": ""}],
+                    "primary": "代表画像の番号", "status": "pending|running|done|blocked|failed", "error": null}],
+    "extra_refs": "（各素材共通）代表画像に加えて参照として渡す画像の番号の一覧。場所の別アングル（angle）は自動で入る",
+    "characters_voice_card": "characters[].voice_card＝{first_person, endings[], keigo:{相手 id: 敬体|常体}, tics[], never[], samples[]}（作法カード。validate が行末の敬語の段を照合）",
+    "cuts_plan": "cuts[].plan＝演出表 {objective_en, opposite, affect(サスペンス|好奇心|驚き), open_question, setup_ref, reset, reset_how, shots, line_tempo, voice_arc, shift_line, pauses:[{after_line, kind(かぶせ|通常|溜め|衝撃), sec, why, fill_en}], reaction_sec, faces:{id: 表情}, handoff:{eyeline, direction, action, props, wardrobe, hair, light, unsaid}, mute_test:{who, where, what, why}}（templates/skills/directing/SKILL.md）",
+    "plan_banned_defaults": "project.plan.banned_defaults[]＝逆ブレストで禁止した「AI が最初に思いつく展開・結末・敵役の手段・決めゼリフ」",
+    "characters_calls": "characters[].calls＝{\"相手の id\": \"呼称（敬体／常体）\"}。セリフの呼びかけと敬語はこれに従う",
+    "locations": ["characters と同じ（role_ja, voice_en なし）＋ staging_en: 配置＝この場面のどこに誰・何がいるか（英語・任意。画面の左右ではなく場面内の位置。この場所の全カットの絵コンテ・動画に付く）＋ extras_ja / extras_en: 背景の人（この場所にふつういる名前の無い人。例 extras_en: a few customers browsing the shelves and one clerk at the far register。空＝誰もいない。素材画像の 4 面すべてと、この場所の動画の送る文に入る。名前のある人物と関わらない・ピントの外）"],
+    "props": ["characters と同じ（role_ja, voice_en なし）"]
+  },
+  "cuts": [{
+    "n": "カット番号（1 始まり）", "seconds": "このカットの秒数（3〜30。無ければ settings.cut_seconds）", "beat": "hook|setup|escalation|turn|payoff|tag", "location": "@id", "characters": ["@id"], "props": ["@id"],
+    "action_ja": "場面の説明（人が読む用）", "prompt_en": "英語プロンプト（@id を含む）", "extra_ja": "微修正（任意）",
+    "dialogue": [{"char": "@id", "ja": "セリフ"}], "telop": [{"text": "", "start": 0, "end": 3, "pos": "bottom|center"}],
+    "mode": "storyboard（絵コンテを使う）| reference（参照画像のみ）", "trim": {"start": 0, "end": 8},
+    "board": {"status": "", "versions": [{"path": "", "upload_url": "", "prompt_sent": "", "created_at": "", "usd": 0}], "selected": "採用中の番号", "dirty": "作り直しが必要か"},
+    "video": {"status": "pending|submitted|done|blocked|failed", "endpoint": "", "request_id": "", "submitted_at": "", "attempts": 0, "error": null,
+              "versions": [{"path": "", "url": "", "model": "", "prompt_sent": "", "duration": 0, "created_at": "", "usd": 0}], "selected": 0, "dirty": false}
+  }],
+  "final": {"path": "", "notelop_path": "", "duration": 0, "verified_at": "", "ok": true, "checks": []}
+}

@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Motto Studio</title>
+<script src="/static/v2/theme.js"></script>
+<link rel="stylesheet" href="/static/v2/theme.css">
+<link rel="stylesheet" href="/static/v2/icons.css">
+<link rel="stylesheet" href="/static/v2/pages.css">
+<link rel="stylesheet" href="/static/v2/shell.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/pwa/icon-192.png">
+<link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
+<meta name="theme-color" content="#0c0c0e">
+<script src="/static/v2/locales.js"></script>
+<script src="/static/v2/pages.js"></script>
+<script src="/static/v2/shell.js"></script>
+</head>
+<body>
+<!-- 制作リストと工場：原作ライブラリから自動で選び、作り、確かめ、点を付け、直し、合格したら知らせる -->
+<aside class="side"></aside>
+<main>
+  <div class="pagehead"><div><h1 id="ph-t" data-t="lib.title"></h1><p class="small muted" style="margin:6px 0 0" id="ph-h" data-t="lib.hint"></p></div></div>
+  <div id="root"></div>
+</main>
+<dialog id="dlg"><form method="dialog" id="dlg-form"></form></dialog>
+<script>
+const {t, esc, api, nf, toast, applyText, openDialog} = V2;
+// 同じ 1 枚で 2 つの画面：/library＝原料（物語・採集・資源の選択）、/factory＝流水線（工場の札・設定・記録）
+const FAC = location.pathname.replace(/\/+$/, '') === '/factory';
+if (FAC) { document.getElementById('ph-t').dataset.t = 'nav.factory'; document.getElementById('ph-h').dataset.t = 'fac.hint'; }
+V2Shell.mount({active: FAC ? 'factory' : 'library'});
+applyText();
+const root = document.getElementById('root');
+const ST_CLS = {candidate: '', new: '', running: 'acc', published: 'ok', stuck: 'warn', skipped: '', returned: 'warn', withdrawn: ''};
+let FCAT = 'running', FCAT_AUTO = true;   // 工場の札のどの分け方を見ているか（人が押したら自動で切り替えない）
+const RUN_CLS = {withdrawn: '', paused: 'warn', trial_hold: 'ok', script_fix: 'warn', creating: 'acc', producing: 'acc', scoring: 'acc', fixing: 'acc', publishing: 'acc', waiting_cap: 'warn', waiting: 'warn', published: 'ok', stuck: 'warn'};
+const TABS = {   // 制作リストの物語の区分（候補 → 加える → 脚本を書いて審査 → 制作リスト → 制作）
+  pool: (s) => s.status === 'candidate', lib: (s) => ['new', 'running', 'published', 'withdrawn', 'stuck'].includes(s.status),
+  returned: (s) => s.status === 'returned', skipped: (s) => s.status === 'skipped'};
+let TAB = null;
+const OPEN_WHY = new Set();
+const CHECKS = {};   // 物語 id → 8 つの問いの答え（開いたときに /api/library/<id>?lite=1 から取る）   // 開いている「8 つの問い」（15 秒ごとの描き直しで閉じないように）
+const LANG = V2.lang;
+const fmt = (x) => x ? esc(String(x).replace('T', ' ').slice(5, 16)) : '—';
+let D = null, Q = '', timer = null, openRun = null, RF = 'all';
+const ACTIVE = ['creating', 'producing', 'scoring', 'fixing', 'publishing', 'waiting_cap', 'waiting'];
+const GONE = ['trash', 'purged', 'missing'];
+const RUN_FILTERS = {   // 工場の記録の絞り込み。「すべて」はアーカイブを除く。統計は絞り込みに関係なく全部数える。分け方は工場の札と同じ
+  all: (r) => !r.archived, running: (r) => r.category === 'running' && !r.archived, trial: (r) => r.category === 'trial' && !r.archived, paused: (r) => r.category === 'paused' && !r.archived,
+  attention: (r) => r.category === 'attention' && !r.archived, done: (r) => r.category === 'done' && !r.archived, withdrawn: (r) => r.category === 'withdrawn' && !r.archived,
+  archived: (r) => r.archived, deleted: (r) => GONE.includes(r.project_state)};
+
+let ME = null;                                       // 自分（他人の脚本には直す・消すボタンを出さない。サーバーは持ち主と管理者だけ受け付ける）
+const mine = (s) => !ME || ME.admin || s.owner === ME.id;
+async function load() {
+  try { D = await api('/api/library'); } catch (e) { root.innerHTML = `<div class="card small muted">${esc(e.status === 401 ? t('common.no_auth') : e.message)}</div>`; return; }   // ログインなしのサーバー（試験場・mock）では、使えない理由を案内する
+  try { const m = await api('/api/me'); ME = m.me || null; } catch (e) {}
+  draw();
+}
+
+function factoryCard() {
+  const f = D.factory, acts = D.actives || [], waiting = D.stories.filter((s) => s.status === 'new').length;
+  const warn = [!D.ready.video && t('lib.warn_video'), D.ready.image === false && t('lib.warn_image')].filter(Boolean);
+  const chips = [t('lib.c_sec', f.target_seconds), t('lib.c_score', f.min_score), t('lib.c_rounds', f.max_rounds), t(f.trial_eps ? 'lib.c_trial' : 'lib.c_trial_off', f.trial_eps)];
+  // 制作を 6 つに分ける：分け方はサーバーの LIB.category と同じ
+  const CATS = ['running', 'trial', 'paused', 'attention', 'done', 'withdrawn'];
+  const latest = (D.runs || []).filter((r) => r.latest && !r.archived);
+  const byCat = Object.fromEntries(CATS.map((k) => [k, latest.filter((r) => r.category === k)]));
+  if (!CATS.includes(FCAT) || (!byCat[FCAT].length && FCAT_AUTO)) FCAT = CATS.find((k) => byCat[k].length && k !== 'done' && k !== 'withdrawn') || 'running';
+  const tabs = CATS.map((k) => `<button class="sm" data-fcat="${k}" aria-pressed="${FCAT === k}">${esc(t('lib.cat.' + k))} <span class="muted">${byCat[k].length}</span></button>`).join('');
+  const adaptLine = (a) => {   // 原作の改編：核抽出なら削った線・合わせた人物・大きな見せ場の話と点検の結果
+    const x = a.adapt; if (!x) return '';
+    if (x.mode === 'faithful') return `<div class="small muted adapt-line"><span class="tag-res"><i class="ic ic-book-open"></i>${esc(t('lib.adapt_faithful'))}</span></div>`;
+    const o = x.outline;
+    if (!o) return `<div class="small muted adapt-line"><span class="tag-res"><i class="ic ic-book-open"></i>${esc(t('lib.adapt_core'))}</span>${esc(t('lib.adapt_wait'))}</div>`;
+    const ok = !(o.fails || []).length;
+    return `<div class="small adapt-line"><span class="tag-res" title="${esc(o.core || '')}"><i class="ic ic-book-open"></i>${esc(t('lib.adapt_core'))}</span>`
+      + `<span title="${esc((o.cut || []).join('\n'))}">${esc(t('lib.adapt_cut', (o.cut || []).length))}</span><span title="${esc((o.merge || []).join('\n'))}">${esc(t('lib.adapt_merge', (o.merge || []).length))}</span>`
+      + ((o.add || []).length ? `<span title="${esc(o.add.join('\n'))}">${esc(t('lib.adapt_add', o.add.length))}</span>` : '')
+      + `<span>${esc(t('lib.adapt_major', (o.major || []).join(t('lib.adapt_sep')) || '—', o.eps || 0))}</span>`
+      + (ok ? `<span class="ok"><i class="ic ic-check"></i>${esc(t('lib.adapt_ok'))}</span>` : `<span class="warn" title="${esc(o.fails.join('\n'))}"><i class="ic ic-triangle-alert"></i>${esc(t('lib.adapt_ng', o.fails.length))}</span>`) + `</div>`;
+  };
+  const prog = (a) => a.eps_total != null ? `<span class="small muted">${esc(a.eps_target != null && a.eps_target < a.eps_total ? t('lib.eps_prog_t', a.eps_done, a.eps_target, a.eps_total) : t('lib.eps_prog', a.eps_done, a.eps_total))}</span>${pubTag(a)}` : '';
+  const studioTag = (a) => (a.aspect === '16:9' ? `<span class="tag-res" title="${esc(t('lib.aspect_tip'))}"><i class="ic ic-maximize-2"></i>${esc(t('lib.aspect_wide'))}</span>` : '');
+  const pubTag = (a) => !a.pub_hold || a.pub_hold.why === 'off' ? ''
+    : `<span class="badge pub-no" title="${esc(t('lib.pub_no_score_tip', a.pub_hold.ep, a.pub_hold.score, a.pub_hold.min))}"><i class="ic ic-triangle-alert"></i>${esc(t('lib.pub_no_score', a.pub_hold.ep, a.pub_hold.score))}</span>`
+      + (a.pub_hold.fixing ? `<span class="small muted">${esc(t('lib.fixing_ep', a.pub_hold.ep))}</span>`
+        : a.pub_hold.rounds < a.pub_hold.limit && !a.pub_hold.nofix ? `<span class="small muted">${esc(t('lib.fix_auto_left', a.pub_hold.rounds, a.pub_hold.limit))}</span>`
+        : `<button class="sm" data-fixagain="${esc(a.story)}" title="${esc(t('lib.fix_again_tip', a.pub_hold.ep))}"><i class="ic ic-refresh-cw"></i>${esc(t('lib.fix_again'))}</button>`);
+  const one = (a) => { const story = D.stories.find((s) => s.id === a.story); const det = a.detail || {}, title = story ? story.title : a.story;
+    const btn = (attr, cls, ic, label) => `<button class="sm ${cls}" ${attr} data-title="${esc(title)}">${ic ? `<i class="ic ic-${ic}"></i>` : ''}${esc(label)}</button>`;
+    const acts = {
+      running: btn(`data-pause="${esc(a.story)}"`, '', 'circle-stop', t('lib.pause')) + btn(`data-stopat="${esc(a.story)}" data-cur="${esc(String(det.stop_at ? det.trial_until || '' : ''))}" data-done="${esc(String(a.eps_done || 0))}" data-total="${esc(String(a.eps_total || ''))}"`, '', '', t('lib.stop_at')) + btn(`data-withdraw="${esc(a.story)}"`, 'ghost danger', '', t('lib.withdraw')),
+      trial: btn(`data-trial="${esc(a.story)}"`, 'primary', 'play', t('lib.trial_all')) + btn(`data-trial="${esc(a.story)}" data-more="${esc(String(f.trial_eps || 3))}"`, '', '', t('lib.trial_more', f.trial_eps || 3)) + btn(`data-withdraw="${esc(a.story)}"`, 'ghost danger', '', t('lib.withdraw')),
+      paused: btn(`data-resume="${esc(a.story)}"`, 'primary', 'play', t('lib.resume')) + btn(`data-stopat="${esc(a.story)}" data-cur="${esc(String(det.stop_at ? det.trial_until || '' : ''))}" data-done="${esc(String(a.eps_done || 0))}" data-total="${esc(String(a.eps_total || ''))}"`, '', '', t('lib.stop_at')) + btn(`data-withdraw="${esc(a.story)}"`, 'ghost danger', '', t('lib.withdraw')),
+      attention: (a.slug ? btn(`data-retry="${esc(a.story)}"`, 'primary', 'refresh-cw', t('lib.retry')) : '') + btn(`data-withdraw="${esc(a.story)}"`, 'ghost danger', '', t('lib.withdraw')),
+      done: '',
+      withdrawn: btn(`data-op="requeue" data-id="${esc(a.story)}"`, '', 'refresh-cw', t('lib.requeue')),
+    }[a.category] || '';
+    const note = a.state === 'trial_hold' ? (det.stop_at ? t('lib.stop_at_note', det.trial_done || 0) : t('lib.trial_note', det.trial_done || 0)) : a.state === 'waiting' ? t('lib.waiting_why', det.wait_why || a.reason || '')
+      : a.state === 'paused' ? t('lib.paused_note', (det.paused_at || '').replace('T', ' ').slice(5, 16)) : a.category === 'attention' || a.category === 'withdrawn' ? (a.reason || '') : (a.log[a.log.length - 1] || {}).text || '';
+    return `<div class="run-now"><div class="row" style="gap:10px;flex-wrap:wrap"><span class="badge st ${RUN_CLS[a.state] || ''}">${esc(t('lib.state.' + a.state))}</span><b>${esc(title)}</b>${studioTag(a)}${det.stop_at && a.category !== 'trial' ? `<span class="badge warn">${esc(t('lib.stop_at_tag', det.trial_until))}</span>` : ''}${prog(a)}
+        ${det.script_ok ? `<span class="tag-note"><i class="ic ic-check"></i>${esc(t('lib.in_lib'))}</span>` : ''}${a.score != null ? `<span class="small muted">${esc(t('lib.score_now', a.score))}</span>` : ''}
+        <span class="sp" style="flex:1"></span>${a.slug ? `<a class="small" href="/?slug=${encodeURIComponent(a.slug)}">${esc(t('lib.open'))}</a>` : ''}${acts}</div>
+      ${a.category === 'running' ? `<div class="steps-bar">${['creating', 'producing', 'scoring', 'fixing', 'publishing'].map((s) => `<span class="${stepCls(a, s)}">${esc(t('lib.state.' + s))}</span>`).join('')}</div>` : ''}
+      ${adaptLine(a)}<div class="small muted">${esc(note)}</div></div>`; };
+  const list = byCat[FCAT];
+  const now = `<div class="rf" style="margin:0 0 10px">${tabs}</div><p class="small muted" style="margin:0 0 8px">${esc(t('lib.cat_hint.' + FCAT))}</p>`
+    + (list.length ? list.map(one).join('') : `<p class="small muted" style="margin:0">${esc(FCAT === 'running' ? (!f.enabled ? t('lib.idle_off') : waiting ? t('lib.idle_next', waiting) : t('lib.idle_empty')) : t('lib.cat_empty'))}</p>`);
+  return `<div class="card"><div class="cardhead"><div><h2>${esc(t('lib.factory'))}</h2><p class="small muted" style="margin:4px 0 0">${esc(t('lib.factory_hint2'))}</p></div>
+      <div class="row" style="gap:10px;flex-wrap:wrap;justify-content:flex-end">
+        ${byCat.running.length ? `<button class="sm danger" id="stopAll"><i class="ic ic-circle-stop"></i>${esc(t('lib.stop_all', byCat.running.length))}</button>` : ''}
+        ${byCat.paused.length ? `<button class="sm primary" id="resumeAll"><i class="ic ic-play"></i>${esc(t('lib.resume_all', byCat.paused.length))}</button>` : ''}
+        <label class="row" style="gap:10px"><span class="small muted">${esc(t(f.enabled ? 'lib.on' : 'lib.off'))}</span><input type="checkbox" class="sw" id="f-on"${f.enabled ? ' checked' : ''} aria-label="${esc(t('lib.factory'))}"></label></div></div>
+    ${warn.map((w) => `<div class="need" style="margin-bottom:10px"><i class="ic ic-triangle-alert"></i><span>${esc(w)}</span></div>`).join('')}
+    ${now}
+    <div class="row" style="margin-top:14px;gap:6px">${chips.map((c) => `<span class="badge">${esc(c)}</span>`).join('')}<span style="flex:1"></span>
+      <span class="small muted">${esc(t('lib.today', D.today.started, D.today.published))}</span><button class="sm" id="f-set"><i class="ic ic-sliders"></i>${esc(t('lib.settings'))}</button></div></div>`;
+}
+function stepCls(a, s) {
+  const order = ['creating', 'producing', 'scoring', 'fixing', 'publishing'], cur = a.state === 'waiting_cap' ? 'publishing' : a.state === 'waiting' ? ((a.detail || {}).resume || 'producing') : a.state;
+  const i = order.indexOf(s), j = order.indexOf(cur);
+  if (s === 'fixing' && !a.rounds && cur !== 'fixing') return 'skip';
+  return i < j ? 'done' : i === j ? 'now' : '';
+}
+
+function storyRun(id) { return D.runs.find((r) => r.story === id); }
+function stage(s) {   // 制作リストの中の段階（脚本を書く・審査中／制作リストに入った・制作中）
+  if (s.status !== 'running') return t('lib.status.' + s.status);
+  const r = storyRun(s.id); return r && (r.detail || {}).script_ok ? t('lib.stage.producing') : t('lib.stage.scripting');
+}
+function why(s) {   // 推す理由・見送る理由と、問いごとの答え
+  const tr = s.triage, zh = LANG !== 'ja', L = (j, z) => (zh ? z || j : j || z) || '';
+  let head;
+  if (s.status === 'skipped' && s.skip_reason) head = `<b>${esc(t('lib.why_manual'))}</b>${esc(s.skip_reason)}`;
+  else if (s.status === 'skipped') head = `<b>${esc(t('lib.why_skip'))}</b>${esc(tr ? L(tr.reason, tr.reason_zh) || L(tr.verdict_ja, tr.verdict_zh) : s.fit_note || t('lib.why_none'))}`;
+  else head = `<b>${esc(t('lib.why_pick'))}</b>${esc(tr ? L(tr.verdict_ja, tr.verdict_zh) : s.fit_note || t('lib.why_none'))}`;
+  const cks = tr && (tr.checks || CHECKS[s.id]), cn = tr && (tr.checks_n || (cks ? [cks.filter((c) => c.yes).length, cks.length] : null));   // 問いの答えは開いたときに取る
+  const list = cn ? `<details class="why-list" data-why="${esc(s.id)}"${OPEN_WHY.has(s.id) ? ' open' : ''}><summary>${esc(t('lib.why_checks', cn[0], cn[1]))}</summary><ul>${(cks || []).map((c) =>
+    `<li class="${c.yes ? 'yes' : 'no'}"><i class="ic ic-${c.yes ? 'check' : 'x'}"></i><span><b>${esc(L(c.q_ja, c.q_zh))}</b>${L(c.ja, c.zh) ? ` — ${esc(L(c.ja, c.zh))}` : ''}</span></li>`).join('')}</ul></details>` : '';
+  return `<div class="lib-why ${s.status === 'skipped' ? 'is-skip' : 'is-pick'}">${head}</div>${list}`;
+}
+function libraryCard() {
+  const cnt = Object.fromEntries(Object.entries(TABS).map(([k, f]) => [k, D.stories.filter(f).length]));
+  if (!TAB) TAB = cnt.pool ? 'pool' : 'lib';
+  const list = D.stories.filter(TABS[TAB]).filter((s) => !Q || (s.title + ' ' + (s.author || '') + ' ' + s.genres.join(' ') + ' ' + (s.intro_zh || '') + (s.intro_ja || '')).toLowerCase().includes(Q));
+  const intro = (s) => (LANG === 'ja' ? s.intro_ja || s.intro_zh : s.intro_zh || s.intro_ja) || '';
+  const eps = (s) => Math.max(1, Math.round((s.chars || 0) / 4000));
+  const head = (s) => `<b>${esc(s.title)}</b>${(s.source || '').startsWith('aozora:') ? ` <span class="badge" title="${esc(t('lib.src_aozora_hint'))}">${esc(t('lib.src_aozora'))}</span>` : ''}<div class="small muted">${esc([s.author, s.genres.join('・')].filter(Boolean).join(' · '))}</div>`;
+  const btn = (op, s, ic, label, cls = 'icon') => `<button class="${cls}" data-op="${op}" data-id="${esc(s.id)}" data-title="${esc(s.title)}" title="${esc(label)}" aria-label="${esc(label)}"><i class="ic ic-${ic}"></i>${cls === 'icon' ? '' : esc(label)}</button>`;
+  let thead, rows;
+  if (TAB === 'pool' || TAB === 'skipped') {
+    thead = `<th>${esc(t('lib.story'))}</th><th>${esc(t('lib.intro'))}</th><th class="n hide-sm">${esc(t('lib.chars'))}</th><th class="n">${esc(t('lib.fit_h'))}</th><th class="acts"></th>`;
+    rows = list.map((s) => `<tr><td style="min-width:150px">${head(s)}</td>
+      <td class="lib-intro">${esc(intro(s)) || '<span class="muted">—</span>'}${why(s)}</td>
+      <td class="n hide-sm">${nf(s.chars)}<div class="small muted">${esc(t('lib.eps_est', eps(s)))}</div></td>
+      <td class="n">${s.fit != null ? `<b>${nf(s.fit)}</b>/8` : '—'}</td>
+      <td class="acts"><div class="row">${btn('read', s, 'book-open', t('lib.read'))}${!mine(s) ? '' : TAB === 'pool' ? btn('pick', s, 'plus', t('lib.pick'), 'sm primary') + btn('skip', s, 'x', t('lib.skip')) : btn('requeue_pool', s, 'refresh-cw', t('lib.to_pool'))}</div></td></tr>`).join('');
+  } else {
+    thead = `<th>${esc(t('lib.story'))}</th><th class="n hide-sm">${esc(t('lib.chars'))}</th><th>${esc(t('users.status'))}</th><th class="n">${esc(t('lib.score'))}</th><th class="hide-sm">${esc(t('lib.work'))}</th><th class="acts"></th>`;
+    rows = list.map((s) => { const r = storyRun(s.id); return `<tr>
+      <td>${head(s)}${TAB === 'returned' && r && r.reason ? `<div class="small" style="color:var(--warn)">${esc(r.reason)}</div>` : ''}</td>
+      <td class="n hide-sm">${nf(s.chars)}</td>
+      <td><span class="badge ${ST_CLS[s.status] || ''}">${esc(stage(s))}</span></td>
+      <td class="n">${s.score != null ? `<b>${nf(s.score)}</b>` : '—'}</td>
+      <td class="hide-sm">${s.slug && !GONE.includes(s.project_state) ? `<a class="small" href="/?slug=${encodeURIComponent(s.slug)}">${esc(t('lib.open'))}</a>` : ''}${s.project_state ? `<span class="badge ${GONE.includes(s.project_state) ? 'ng' : ''}" style="margin-left:6px">${esc(t('lib.ps.' + s.project_state))}</span>` : ''}</td>
+      <td class="acts"><div class="row">${btn('read', s, 'book-open', t('lib.read'))}${!mine(s) ? '' : `
+        ${s.status !== 'running' && s.status !== 'published' ? `<select class="sm studio-sel" data-aspect="${esc(s.id)}" title="${esc(t('lib.aspect_tip'))}" aria-label="${esc(t('lib.aspect_tip'))}">${[['9:16', t('lib.aspect_tall')], ['16:9', t('lib.aspect_wide')]].map(([v, l]) => `<option value="${v}"${(s.aspect || '9:16') === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+          : s.aspect === '16:9' ? `<span class="badge">${esc(t('lib.aspect_wide'))}</span>` : ''}
+        ${s.status !== 'running' && s.status !== 'published' ? `<select class="sm studio-sel" data-adapt="${esc(s.id)}" title="${esc(t('lib.adapt_tip'))}" aria-label="${esc(t('lib.adapt_tip'))}">${[['core', t('lib.adapt_core')], ['faithful', t('lib.adapt_faithful')]].map(([v, l]) => `<option value="${v}"${(s.adapt || 'core') === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+          : s.adapt === 'faithful' ? `<span class="badge">${esc(t('lib.adapt_faithful'))}</span>` : ''}
+        ${['new', 'running'].includes(s.status) ? btn('withdraw', s, 'circle-stop', t('lib.withdraw')) : ''}
+        ${['stuck', 'published', 'withdrawn', 'returned'].includes(s.status) ? btn('requeue', s, 'refresh-cw', t('lib.requeue')) : ''}
+        ${s.status !== 'running' ? `<button class="icon danger" data-op="delete" data-id="${esc(s.id)}" data-title="${esc(s.title)}" title="${esc(t('common.delete'))}" aria-label="${esc(t('common.delete'))}"><i class="ic ic-trash-2"></i></button>` : ''}`}
+      </div></td></tr>`; }).join('');
+  }
+  const tabs = Object.keys(TABS).map((k) => `<button class="sm" data-tab="${k}" aria-pressed="${TAB === k}">${esc(t('lib.tab.' + k))} <span class="muted">${nf(cnt[k])}</span></button>`).join('');
+  const c = D.collect, daily = c && c.daily;
+  return `<div class="toolbar" style="margin-top:8px"><div class="rf" style="margin:0">${tabs}</div><span class="sp"></span>
+      <label class="search"><i class="ic ic-search"></i><input id="q" type="search" placeholder="${esc(t('lib.search'))}" value="${esc(Q)}" aria-label="${esc(t('lib.search'))}"></label>
+      ${c ? `<label class="row small" style="gap:6px;align-items:center" title="${esc(t('lib.auto_collect_tip'))}"><span>${esc(t('lib.auto_collect'))}</span><input type="checkbox" class="sw" id="dailyOn"${daily && daily.on !== false && daily.per_day ? ' checked' : ''} aria-label="${esc(t('lib.auto_collect'))}"></label>
+        <button id="daily"><i class="ic ic-calendar"></i>${esc(daily && daily.per_day ? t(daily.on === false ? 'lib.daily_paused' : 'lib.daily_on', daily.per_day) : t('lib.daily_off'))}</button><button id="collect"${c.running ? ' disabled' : ''}><i class="ic ic-download"></i>${esc(t('lib.collect'))}</button>` : ''}
+      <button class="primary" id="add"><i class="ic ic-plus"></i>${esc(t('lib.add'))}</button></div>${collectLine()}
+    <p class="small muted" style="margin:0 0 8px">${esc(t('lib.tab_hint.' + TAB))}</p>
+    <div class="card" style="padding-top:12px;padding-bottom:12px"><div class="table-wrap"><table><thead><tr>${thead}</tr></thead>
+    <tbody>${rows || `<tr><td colspan="6" class="empty">${esc(t('lib.empty_' + TAB))}</td></tr>`}</tbody></table></div></div>`;
+}
+
+function runsCard() {
+  if (!D.runs.length) return '';
+  const title = (id) => (D.stories.find((s) => s.id === id) || {}).title || id;
+  const rows = D.runs.filter(RUN_FILTERS[RF] || RUN_FILTERS.all);
+  if (!RUN_FILTERS[RF]) RF = 'all';
+  const chips = Object.keys(RUN_FILTERS).map((k) => `<button class="sm" data-rf="${k}" aria-pressed="${RF === k}">${esc(['all', 'archived', 'deleted'].includes(k) ? t('lib.rf.' + k) : t('lib.cat.' + k))} <span class="muted">${nf(D.runs.filter(RUN_FILTERS[k]).length)}</span></button>`).join('');
+  const pstate = (r) => r.project_state ? `<span class="badge ${GONE.includes(r.project_state) ? 'ng' : ''}" style="margin-left:6px">${esc(t('lib.ps.' + r.project_state))}</span>` : '';
+  const act = (r) => ACTIVE.includes(r.state) ? '' : `<button class="icon" data-run-arch="${esc(r.id)}" data-on="${r.archived ? 0 : 1}" title="${esc(t(r.archived ? 'lib.unarchive' : 'lib.archive'))}" aria-label="${esc(t(r.archived ? 'lib.unarchive' : 'lib.archive'))}"><i class="ic ic-${r.archived ? 'refresh-cw' : 'archive'}"></i></button>`;
+  return `<div class="card"><div class="cardhead"><h2>${esc(t('lib.runs'))}</h2></div>
+    <div class="rf">${chips}</div>
+    <div class="table-wrap"><table><thead><tr><th>${esc(t('lib.story'))}</th><th class="hide-sm">${esc(t('lib.started'))}</th><th>${esc(t('users.status'))}</th><th class="n">${esc(t('lib.score'))}</th><th class="n hide-sm">${esc(t('lib.rounds'))}</th><th class="hide-sm">${esc(t('lib.published'))}</th><th class="acts"></th></tr></thead><tbody>
+    ${rows.length ? rows.map((r) => `<tr data-run="${esc(r.id)}" style="cursor:pointer"><td><b>${esc(title(r.story))}</b>${pstate(r)}${r.archived ? `<span class="badge" style="margin-left:6px">${esc(t('lib.rf.archived'))}</span>` : ''}${r.reason ? `<div class="small" style="color:var(--warn)">${esc(r.reason)}</div>` : ''}</td><td class="hide-sm small">${fmt(r.started_at)}</td>
+      <td><span class="badge ${RUN_CLS[r.state] || ''}">${esc(t('lib.state.' + r.state))}</span></td><td class="n">${r.score != null ? nf(r.score) : '—'}</td><td class="n hide-sm">${nf(r.rounds)}</td><td class="hide-sm small">${fmt(r.published_at)}</td><td class="acts">${act(r)}</td></tr>
+      ${openRun === r.id ? `<tr><td colspan="7"><div class="runlog">${r.log.slice().reverse().map((l) => `<div><span class="mono muted">${fmt(l.at)}</span> ${esc(l.text)}</div>`).join('')}${scoreTable(r)}</div></td></tr>` : ''}`).join('') : `<tr><td colspan="7" class="empty">${esc(t('lib.rf.empty'))}</td></tr>`}
+    </tbody></table></div></div>`;
+}
+function scoreTable(r) {
+  const sc = (r.detail || {}).score; if (!sc) return '';
+  return `<table style="margin-top:10px"><thead><tr><th>${esc(t('lib.episode'))}</th><th class="n">${esc(t('lib.score'))}</th><th class="n">${esc(t('lib.p_story'))}</th><th class="n">${esc(t('lib.p_video'))}</th><th class="n">${esc(t('lib.p_watch'))}</th></tr></thead><tbody>
+    ${sc.episodes.map((e) => `<tr><td>#${esc(e.n)}</td><td class="n"><b>${nf(e.total)}</b></td><td class="n">${nf(e.story.points)} / 40</td><td class="n">${nf(e.video.points)} / 40</td><td class="n">${nf(e.watch.points)} / 20</td></tr>`).join('')}</tbody></table>`;
+}
+
+function collectLine() {   // 収集（管理者）の進み
+  const c = D.collect;
+  if (!c || !c.started) return '';
+  const head = c.running ? t('lib.collecting', c.added || 0, c.want || 0, c.skipped || 0, c.looked || 0) : t('lib.collected', c.added || 0, c.skipped || 0, c.looked || 0);
+  return `<div class="card small" style="padding:10px 14px"><div class="row" style="gap:8px">${c.running ? '<span class="spin"></span>' : `<i class="ic ${c.error ? 'ic-triangle-alert' : 'ic-check'}"></i>`}<span>${esc(head)}</span>${c.running && c.now ? `<span class="muted">· ${esc(c.now)}</span>` : ''}</div>${c.error ? `<div class="muted" style="margin-top:4px">${esc(c.error)}</div>` : ''}</div>`;
+}
+let collectTimer = null;
+function watchCollect() {
+  clearTimeout(collectTimer);
+  if (D.collect && D.collect.running) collectTimer = setTimeout(async () => { try { D = await api('/api/library'); draw(); } catch (e) { /* 次の回で */ } }, 5000);
+}
+function collectDialog() {   // 今すぐ採集する・条件だけ保存する
+  const d = (D.collect && D.collect.daily) || {}, o = d.opts || {};
+  const num = (k, v, lo, hi) => `<label class="f">${esc(t('lib.c_' + k))}</label><input name="${k}" type="number" min="${lo}" max="${hi}" value="${esc(v)}" required>`;
+  const sel = (k, opts, v) => `<label class="f">${esc(t('lib.c_' + k))}</label><select name="${k}">${opts.map(([val, lab]) => `<option value="${val}"${val === v ? ' selected' : ''}>${esc(t(lab))}</option>`).join('')}</select>`;
+  const body = (fd) => ({n: fd.get('n'), origin: fd.get('origin'), kana: fd.get('kana'), min_chars: fd.get('min_chars'), max_chars: fd.get('max_chars')});
+  const save = (fd) => api('/api/library', {op: 'daily', per_day: d.per_day || 0, ...body(fd)});   // 1 日の数はそのまま、条件だけ書き換える
+  openDialog(t('lib.collect'), `<p class="hint" style="margin-top:0">${esc(t('lib.collect_hint'))}</p>` + num('n', o.n || 5, 1, 50) +
+    sel('origin', [['jp', 'lib.c_origin_jp'], ['all', 'lib.c_origin_all']], o.origin || 'jp') + sel('kana', [['new', 'lib.c_kana_new'], ['any', 'lib.c_kana_any']], o.kana || 'new') +
+    num('min_chars', o.min_chars || 3000, 500, 500000) + num('max_chars', o.max_chars || 60000, 1000, 2000000) + `<div class="hint">${esc(t('lib.c_chars_hint'))}</div><div class="hint">${esc(t('lib.c_save_hint'))}</div>`,
+    async (fd) => { await save(fd); D = await api('/api/library', {op: 'collect', ...body(fd)}); draw(); toast(t('lib.collect_started')); },
+    {ok: t('lib.collect_run'), alt: t('lib.collect_save'), onAlt: async (fd) => { D = await save(fd); draw(); toast(t('common.saved')); }});
+}
+
+function draw() {
+  root.innerHTML = FAC ? factoryCard() + runsCard() : libraryCard();
+  const el = (id) => document.getElementById(id);
+  if (el('f-on')) el('f-on').onchange = (e) => post('/api/factory', {enabled: e.target.checked});
+  if (el('f-set')) el('f-set').onclick = settingsDialog;
+  const q = el('q'); if (q) q.oninput = () => { Q = q.value.trim().toLowerCase(); const p = q.selectionStart; draw(); const n = el('q'); n.focus(); n.setSelectionRange(p, p); };
+  if (el('add')) el('add').onclick = addDialog;
+  const col = document.getElementById('collect'); if (col) col.onclick = collectDialog;
+  watchCollect();
+  root.querySelectorAll('[data-op]').forEach((b) => b.onclick = () => {
+    const op = b.dataset.op;
+    if (op === 'read') return readDialog(b.dataset.id);
+    if (op === 'delete' && !confirm(t('common.confirm_delete', b.dataset.title))) return;
+    if (op === 'withdraw' && !confirm(t('lib.withdraw_confirm', b.dataset.title))) return;
+    if (op === 'skip') return skipDialog(b.dataset.id, b.dataset.title);
+    if (op === 'pick') return pickDialog(b.dataset.id, b.dataset.title);
+    post('/api/library', {op: op === 'requeue_pool' ? 'to_pool' : op, id: b.dataset.id});
+  });
+  const sa = document.getElementById('stopAll'); if (sa) sa.onclick = async () => { if (!confirm(t('lib.stop_all_confirm'))) return; D = await api('/api/library', {op: 'pause_all'}); draw(); toast(t('lib.stopped_n', (D.bulk || {}).paused || 0)); };
+  const ra = document.getElementById('resumeAll'); if (ra) ra.onclick = async () => { D = await api('/api/library', {op: 'resume_all'}); draw(); toast(t('lib.resumed_n', (D.bulk || {}).resumed || 0)); };
+  root.querySelectorAll('[data-pause]').forEach((b) => b.onclick = () => { if (confirm(t('lib.pause_confirm', b.dataset.title))) post('/api/library', {op: 'pause', id: b.dataset.pause}); });
+  root.querySelectorAll('[data-adapt]').forEach((x) => x.onchange = async () => { try { D = await api('/api/library', {op: 'adapt', id: x.dataset.adapt, adapt: x.value}); draw(); toast(t('lib.adapt_saved')); } catch (e) { toast(e.message); draw(); } });
+  root.querySelectorAll('[data-aspect]').forEach((x) => x.onchange = async () => { try { D = await api('/api/library', {op: 'aspect', id: x.dataset.aspect, aspect: x.value}); draw(); toast(t('lib.aspect_saved')); } catch (e) { toast(e.message); draw(); } });
+  root.querySelectorAll('[data-stopat]').forEach((b) => b.onclick = () => stopAtDialog(b.dataset));
+  root.querySelectorAll('[data-fixagain]').forEach((b) => b.onclick = async () => { b.disabled = true; try { D = await api('/api/library', {op: 'fix_again', id: b.dataset.fixagain}); draw(); toast(t('lib.fix_again_ok')); } catch (e) { toast(e.message); b.disabled = false; } });
+  root.querySelectorAll('[data-fcat]').forEach((b) => b.onclick = () => { FCAT = b.dataset.fcat; FCAT_AUTO = false; draw(); });
+  root.querySelectorAll('[data-retry]').forEach((b) => b.onclick = () => post('/api/library', {op: 'retry', id: b.dataset.retry}));
+  root.querySelectorAll('[data-trial]').forEach((b) => b.onclick = () => post('/api/library', {op: 'trial_continue', id: b.dataset.trial, more: b.dataset.more ? +b.dataset.more : 0}));
+  root.querySelectorAll('[data-resume]').forEach((b) => b.onclick = () => post('/api/library', {op: 'resume', id: b.dataset.resume}));
+  const don = document.getElementById('dailyOn');
+  if (don) don.onchange = async () => {
+    const daily = (D.collect && D.collect.daily) || {};
+    if (don.checked && !daily.per_day) { don.checked = false; return dailyDialog(); }     // 1 日の数がまだ無い：先に数を決める
+    try { D = await api('/api/library', {op: 'daily_on', on: don.checked}); draw(); toast(t(don.checked ? 'lib.auto_collect_on' : 'lib.auto_collect_off')); } catch (e) { toast(e.message); }
+  };
+  root.querySelectorAll('[data-withdraw]').forEach((b) => b.onclick = () => { if (confirm(t('lib.withdraw_confirm', b.dataset.title))) post('/api/library', {op: 'withdraw', id: b.dataset.withdraw}); });
+  root.querySelectorAll('details[data-why]').forEach((d) => d.ontoggle = async () => { if (d.open) OPEN_WHY.add(d.dataset.why); else OPEN_WHY.delete(d.dataset.why);
+    const id = d.dataset.why;
+    if (d.open && !CHECKS[id]) { try { const x = await api('/api/library/' + id + '?lite=1'); CHECKS[id] = ((x || {}).triage || {}).checks || []; draw(); } catch (e) {} } });
+  root.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { TAB = b.dataset.tab; draw(); });
+  const dl = document.getElementById('daily'); if (dl) dl.onclick = dailyDialog;
+  root.querySelectorAll('tr[data-run]').forEach((tr) => tr.onclick = (e) => { if (e.target.closest('button')) return; openRun = openRun === tr.dataset.run ? null : tr.dataset.run; draw(); });
+  root.querySelectorAll('[data-rf]').forEach((b) => b.onclick = () => { RF = b.dataset.rf; draw(); });
+  root.querySelectorAll('[data-run-arch]').forEach((b) => b.onclick = () => post('/api/factory/run', {op: b.dataset.on === '1' ? 'archive' : 'unarchive', id: b.dataset.runArch}));
+}
+async function post(path, body) {
+  try { D = await api(path, body); draw(); }
+  catch (e) {
+    if (e.status === 409 && body.op === 'requeue' && !body.again && confirm(e.message + '\n\n' + t('lib.requeue_again'))) return post(path, {...body, again: true});   // 公開済みの物語をもう一度作る（同じ話が 2 本になるので確かめる）
+    toast(e.message);
+  }
+}
+
+function stopAtDialog(ds) {   // 第 n 話まで作ったら止める
+  openDialog(t('lib.stop_at_title', ds.title), `<p class="hint" style="margin-top:0">${esc(t('lib.stop_at_hint', ds.done, ds.total || '—'))}</p>
+    <label class="f">${esc(t('lib.stop_at_n'))}</label><input name="n" type="number" min="0" max="${esc(ds.total || 200)}" value="${esc(ds.cur || '')}" placeholder="0">`,
+    async (fd) => { D = await api('/api/library', {op: 'stop_at', id: ds.stopat, n: +fd.get('n') || 0}); draw(); toast(t('common.saved')); });
+}
+function pickDialog(id, title) {   // 加えるときに向き（縦・横）と改編の仕方を決める
+  const radio = (name, opts, v) => `<div class="row" style="gap:14px;flex-wrap:wrap;margin:4px 0 6px">${opts.map(([val, lab]) => `<label class="row" style="gap:6px"><input type="radio" name="${name}" value="${val}"${val === v ? ' checked' : ''}><span>${esc(lab)}</span></label>`).join('')}</div>`;
+  openDialog(t('lib.pick_title', title),
+    `<label class="f">${esc(t('lib.aspect_tip'))}</label>` + radio('aspect', [['9:16', t('lib.aspect_tall')], ['16:9', t('lib.aspect_wide')]], '9:16') + `<div class="hint">${esc(t('lib.aspect_hint'))}</div>` +
+    `<label class="f">${esc(t('lib.adapt_tip'))}</label>` + radio('adapt', [['core', t('lib.adapt_core')], ['faithful', t('lib.adapt_faithful')]], 'core') + `<div class="hint">${esc(t('lib.adapt_hint'))}</div>`,
+    async (fd) => { D = await api('/api/library', {op: 'pick', id, aspect: fd.get('aspect'), adapt: fd.get('adapt')}); draw(); toast(t('lib.picked')); }, {ok: t('lib.pick')});
+}
+function skipDialog(id, title) {   // 人が使わないにするときも理由を残す
+  openDialog(t('lib.skip_title', title), `<label class="f">${esc(t('lib.skip_reason'))}</label><textarea name="reason" rows="3" required maxlength="300" placeholder="${esc(t('lib.skip_ph'))}"></textarea>`,
+    async (fd) => { D = await api('/api/library', {op: 'skip', id, reason: fd.get('reason')}); draw(); }, {ok: t('lib.skip')});
+}
+async function readDialog(id) {   // 原文（とあらすじ）を読む
+  let s; try { s = await api('/api/library/' + id); } catch (e) { return toast(e.message); }
+  const intro = (LANG === 'ja' ? s.intro_ja || s.intro_zh : s.intro_zh || s.intro_ja) || '';
+  openDialog(s.title, `<p class="small muted" style="margin-top:0">${esc([s.author, t('lib.f_chars', nf(s.chars))].filter(Boolean).join(' · '))}</p>${intro ? `<p>${esc(intro)}</p>` : ''}
+    <div style="white-space:pre-wrap;max-height:55vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:12px;font-size:14px;line-height:1.8">${esc(s.text || '')}</div>`, async () => {}, {ok: t('common.close')});
+}
+function dailyDialog() {   // 候補：1 日に推す数（管理者）
+  const d = (D.collect && D.collect.daily) || {per_day: 0, opts: {}}, o = d.opts || {};
+  const sel = (k, opts, v) => `<label class="f">${esc(t('lib.c_' + k))}</label><select name="${k}">${opts.map(([val, lab]) => `<option value="${val}"${val === v ? ' selected' : ''}>${esc(t(lab))}</option>`).join('')}</select>`;
+  openDialog(t('lib.daily'), `<p class="hint" style="margin-top:0">${esc(t('lib.daily_hint'))}</p>
+    <label class="f">${esc(t('lib.daily_n'))}</label><input name="per_day" type="number" min="0" max="50" value="${esc(d.per_day || 0)}" required>` +
+    sel('origin', [['jp', 'lib.c_origin_jp'], ['all', 'lib.c_origin_all']], o.origin || 'jp') + sel('kana', [['new', 'lib.c_kana_new'], ['any', 'lib.c_kana_any']], o.kana || 'new') +
+    `<label class="f">${esc(t('lib.c_min_chars'))}</label><input name="min_chars" type="number" min="500" max="500000" value="${esc(o.min_chars || 3000)}"><label class="f">${esc(t('lib.c_max_chars'))}</label><input name="max_chars" type="number" min="1000" max="2000000" value="${esc(o.max_chars || 60000)}">`,
+    async (fd) => { D = await api('/api/library', {op: 'daily', per_day: fd.get('per_day'), origin: fd.get('origin'), kana: fd.get('kana'), min_chars: fd.get('min_chars'), max_chars: fd.get('max_chars')}); draw(); toast(t('common.saved')); });
+}
+
+function settingsDialog() {
+  const f = D.factory, num = (k, lo, hi) => `<label class="f">${esc(t('lib.s_' + k))}</label><input name="${k}" type="number" min="${lo}" max="${hi}" value="${esc(f[k])}" required><div class="hint">${esc(t('lib.h_' + k))}</div>`;
+  openDialog(t('lib.settings'), num('target_seconds', 30, 300) + num('min_score', 50, 100) + num('max_rounds', 0, 6) + num('trial_eps', 0, 50),
+    async (fd) => { D = await api('/api/factory', {target_seconds: fd.get('target_seconds'), min_score: fd.get('min_score'), max_rounds: fd.get('max_rounds'), trial_eps: fd.get('trial_eps')}); draw(); toast(t('common.saved')); });
+}
+
+function addDialog() {
+  openDialog(t('lib.add'), `
+    <label class="f">${esc(t('lib.f_title'))}</label><input name="title" maxlength="100" required>
+    <label class="f">${esc(t('lib.f_author'))}</label><input name="author" maxlength="60">
+    <label class="f">${esc(t('lib.f_genres'))}</label><input name="genres" placeholder="${esc(t('lib.f_genres_ph'))}">
+    <label class="f">${esc(t('lib.f_text'))}</label><textarea name="text" id="st-text" rows="8" required placeholder="${esc(t('lib.f_text_ph'))}"></textarea>
+    <div class="row" style="justify-content:space-between"><span class="hint" id="st-count">0</span><button type="button" class="sm" id="st-file"><i class="ic ic-clipboard-list"></i>${esc(t('lib.f_file'))}</button><input type="file" id="st-pick" accept=".txt,.md,.text,.zip" hidden></div>
+    <label class="f">${esc(t('lib.f_note'))}</label><input name="note" maxlength="300">
+    <label class="check"><input type="checkbox" class="sw" name="share" checked><span>${esc(t('lib.f_share'))}</span></label>
+    <label class="check"><input type="checkbox" name="rights" required><span>${esc(t('lib.f_rights'))}</span></label>`,
+    async (fd) => {
+      D = await api('/api/library', {op: 'add', title: fd.get('title'), author: fd.get('author'), genres: String(fd.get('genres') || '').split(/[,，、]/).map((x) => x.trim()).filter(Boolean),
+        text: fd.get('text'), note: fd.get('note'), share: fd.get('share') === 'on', rights: fd.get('rights') === 'on'});
+      draw(); toast(t('lib.added'));
+    }, {ok: t('lib.add')});
+  const ta = document.getElementById('st-text'), cnt = document.getElementById('st-count'), pick = document.getElementById('st-pick');
+  const count = () => { cnt.textContent = t('lib.f_chars', nf(ta.value.trim().length)); };
+  ta.oninput = count; count();
+  document.getElementById('st-file').onclick = () => pick.click();
+  pick.onchange = async () => {
+    const f = pick.files[0]; if (!f) return;
+    const buf = new Uint8Array(await f.arrayBuffer()); let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    try { const r = await api('/api/original/read', {name: f.name, data_b64: btoa(bin)}); ta.value = r.text; count();
+      const tt = document.querySelector('#dlg-form [name=title]'); if (!tt.value) tt.value = f.name.replace(/\.[^.]+$/, ''); }
+    catch (e) { document.getElementById('dlg-err').textContent = e.message; }
+  };
+}
+
+load();
+timer = setInterval(() => { if (!document.getElementById('dlg').open && document.activeElement?.id !== 'q') load(); }, 15000);   // 検索欄に入力中は描き直さない（入力が途切れる）
+</script>
+</body>
+</html>

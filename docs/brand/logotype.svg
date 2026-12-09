@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 292 52" role="img" aria-label="JClawAI">
+<g fill="none" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter">
+  <g stroke="#0A0D14">
+    <path d="M4.5 25V30L10 35.5H16L21.5 30V0"/>
+    <path d="M64 4.5H46L38.5 12V28L46 35.5H64"/>
+    <path d="M76.5 0V35.5H100"/>
+    <path d="M109.5 40V12L117 4.5H127L134.5 12V40M109.5 24H134.5"/>
+    <path d="M151.5 0V31L156 35.5H164.5L169 31V12M169 31L173.5 35.5H182L186.5 31V0"/>
+  </g>
+  <g stroke="#2E5BFF">
+    <path d="M209.5 40V12L217 4.5H227L234.5 12V40M209.5 24H234.5"/>
+    <path d="M251.5 0V40"/>
+  </g>
+</g>
+<rect x="264" y="34" width="14" height="6" fill="#2E5BFF"/>
+</svg>

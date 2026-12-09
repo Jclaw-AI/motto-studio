@@ -1,0 +1,51 @@
+/* 全部の画面の色・文字・形の変数。
+   深色が既定。<html data-theme="light|dark"> で切り替える（static/v2/theme.js が localStorage の motto.theme から付ける）。
+   作品画面（index.html）・v2 の画面（pages.css）・ログインがこの 1 つを読む。色を変えるときはここだけを直す。 */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+:root, :root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:#0c0c0e; --bg2:#0e0e10; --panel:#131315; --panel2:#1a1a1d; --panel3:#26262c; --field:#121214; --elevated:#1a1a1d;
+  --line:#1f1f23; --line2:#2a2a30;
+  --fg:#e8e8ec; --fg2:#c9c9d3; --muted:#8a8a94; --dim:#6e6e78; --on-accent:#0c0c0e;
+  --accent:#c6f135; --accent-fill:#c6f135; --accent-h:#d6ff5c; --accent-bg:rgba(198,241,53,.12);
+  --accent2:#a99cff; --accent2-bg:rgba(139,124,255,.14); --on-accent2:#0c0c0e;
+  --ok:#3dd68c; --ok-bg:rgba(61,214,140,.12); --warn:#f5a524; --warn-bg:rgba(245,165,36,.12); --ng:#ff6b6b; --ng-bg:rgba(255,92,92,.12);
+  --star:#f5a524;
+  --brand-grad:linear-gradient(135deg,#d6ff5c 0%,#b2e021 100%); --brand-glow:rgba(198,241,53,.22);
+  --shadow:0 0 0 1px rgba(255,255,255,.04), 0 12px 32px -12px rgba(0,0,0,.7);
+  --shadow-pop:0 0 0 1px rgba(255,255,255,.07), 0 24px 60px -12px rgba(0,0,0,.85);
+  --shadow-btn:inset 0 1px 0 rgba(255,255,255,.35), 0 6px 18px -8px rgba(198,241,53,.55);
+  --ring:0 0 0 3px rgba(198,241,53,.32); --glass:rgba(12,12,14,.78); --scrim:rgba(0,0,0,.6); --on-media:rgba(0,0,0,.55);
+  --grid-dot:#1f1f24; --signal:#c6f135;   /* 進み具合の棒・今の印（深色は亮黄） */
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg:#f6f6f4; --bg2:#fbfbfa; --panel:#ffffff; --panel2:#f1f1ee; --panel3:#e6e6e1; --field:#ffffff; --elevated:#ffffff;
+  --line:#e8e8e4; --line2:#d6d6d0;
+  --fg:#141416; --fg2:#3a3a40; --muted:#65656d; --dim:#8a8a90; --on-accent:#ffffff;
+  /* 浅色では亮黄を使わない：塗りのボタンは墨色、選択・強調は深い黄緑 */
+  --accent:#3f6212; --accent-fill:#18181b; --accent-h:#2c2c31; --accent-bg:rgba(101,163,13,.10);
+  --accent2:#5b47e0; --accent2-bg:rgba(107,87,240,.10); --on-accent2:#ffffff;
+  --ok:#0f7547; --ok-bg:rgba(18,163,107,.10); --warn:#9a5b00; --warn-bg:rgba(245,165,36,.14); --ng:#c42b2b; --ng-bg:rgba(255,92,92,.10);
+  --star:#d17a00;
+  --brand-grad:linear-gradient(135deg,#3f3f46 0%,#09090b 100%); --brand-glow:rgba(101,163,13,.10);
+  --shadow:0 0 0 1px rgba(20,20,22,.04), 0 1px 2px rgba(20,20,22,.04), 0 10px 30px -10px rgba(20,20,22,.12);
+  --shadow-pop:0 0 0 1px rgba(20,20,22,.06), 0 24px 60px -12px rgba(20,20,22,.28);
+  --shadow-btn:inset 0 1px 0 rgba(255,255,255,.12), 0 1px 2px rgba(20,20,22,.25), 0 6px 16px -8px rgba(20,20,22,.45);
+  --ring:0 0 0 3px rgba(101,163,13,.28); --glass:rgba(251,251,250,.8); --scrim:rgba(20,20,22,.36); --on-media:rgba(0,0,0,.55);
+  --grid-dot:#e6e6e1; --signal:#65a30d;   /* 浅色では落ち着いた黄緑 */
+}
+:root {
+  --radius:12px; --radius-s:9px; --radius-l:16px;
+  --dur-fast:120ms; --dur:200ms; --dur-slow:280ms; --ease-out:cubic-bezier(.2,.8,.2,1); --ease-in:cubic-bezier(.4,0,1,1); --m:1;
+  --qr-fg:#000000; --qr-bg:#ffffff;
+  --assist-w:520px; --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6' /%3E%3C/svg%3E");   /* 作品画面（index.html）から移した変数 */
+  --fs-cap:11px; --fs-sub:12px; --fs-callout:13px; --fs-body:14px; --fs-t3:16px; --fs-t2:18px; --fs-t1:22px; --fs-lt:28px;
+  --font:Inter,-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans","Noto Sans SC","Noto Sans JP","Segoe UI","Yu Gothic UI",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  /* 図の色：1＝動画・2＝AI・3＝画像 */
+  --series-1:#869e14; --series-2:#8b7cff; --series-3:#2896c4; --series-4:#c97a3a;
+}
+:root[data-theme="light"] { --series-1:#6b8500; --series-2:#6b57f0; --series-3:#1a8fc4; --series-4:#c4702a; }
+@media (prefers-reduced-motion: reduce) { :root { --m:0; } }
